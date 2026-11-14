@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Users, Loader as Loader2, Search, ArrowUp, ArrowDown, UserMinus, UserCheck, History, X } from 'lucide-react';
+import { Users, Loader as Loader2, Search, ChevronUp, UserMinus, UserCheck, History, X } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth, canManageRanks, canModifyRank } from '@/lib/auth';
 import { sendDiscordWebhook, DISCORD_COLORS } from '@/lib/discord';
@@ -20,7 +20,8 @@ export function MembersPage() {
   const [members, setMembers] = useState<StaffProfile[]>([]);
   const [search, setSearch] = useState('');
   const [actionLoading, setActionLoading] = useState<string | null>(null);
-  const [rankModal, setRankModal] = useState<{ member: StaffProfile; direction: 'up' | 'down' } | null>(null);
+  const [rankModal, setRankModal] = useState<StaffProfile | null>(null);
+  const [selectedRank, setSelectedRank] = useState<StaffRank | null>(null);
   const [rankReason, setRankReason] = useState('');
   const [rankError, setRankError] = useState('');
   const [historyModal, setHistoryModal] = useState<StaffProfile | null>(null);
@@ -43,33 +44,41 @@ export function MembersPage() {
     setLoading(false);
   };
 
-  const openRankModal = (member: StaffProfile, direction: 'up' | 'down') => {
+  const availableRanks = (member: StaffProfile): StaffRank[] => {
+    const currentIdx = RANK_ORDER.indexOf(member.rank);
+    return RANK_ORDER.filter((r, idx) => {
+      if (idx === currentIdx) return false;
+      return RANK_LEVELS[r] < myLevel;
+    });
+  };
+
+  const openRankModal = (member: StaffProfile) => {
     if (member.id === profile?.id) return;
     if (!canModifyRank(profile, member.rank)) return;
-    const currentIdx = RANK_ORDER.indexOf(member.rank);
-    const newIdx = direction === 'up' ? currentIdx + 1 : currentIdx - 1;
-    if (newIdx < 0 || newIdx >= RANK_ORDER.length) return;
-    if (direction === 'up' && RANK_LEVELS[RANK_ORDER[newIdx]] >= myLevel) return;
     setRankReason('');
     setRankError('');
-    setRankModal({ member, direction });
+    setSelectedRank(null);
+    setRankModal(member);
   };
 
   const confirmRankChange = async () => {
-    if (!rankModal || !profile) return;
-    const { member, direction } = rankModal;
+    if (!rankModal || !profile || !selectedRank) return;
+    const member = rankModal;
     if (!rankReason.trim()) {
       setRankError('Motivul este obligatoriu pentru a salva aceasta actiune.');
       return;
     }
-    const currentIdx = RANK_ORDER.indexOf(member.rank);
-    const newIdx = direction === 'up' ? currentIdx + 1 : currentIdx - 1;
-    const newRank = RANK_ORDER[newIdx];
+    const newRank = selectedRank;
+    const isPromotion = RANK_LEVELS[newRank] > RANK_LEVELS[member.rank];
 
     setActionLoading(member.id);
     setRankError('');
 
-    await supabase.from('staff_profiles').update({ rank: newRank }).eq('id', member.id);
+    await supabase.from('staff_profiles').update({
+      rank: newRank,
+      pending_rank: null,
+      pending_rank_reason: null,
+    }).eq('id', member.id);
     await supabase.from('rank_history').insert({
       profile_id: member.id,
       old_rank: member.rank,
@@ -83,21 +92,22 @@ export function MembersPage() {
       roblox_name: member.roblox_name,
       staff_name: profile.roblox_name || null,
       staff_rank: profile.rank || null,
-      details: `${direction === 'up' ? 'Promovare' : 'Retrogradare'} la ${RANK_LABELS[newRank]} — Motiv: ${rankReason.trim()}`,
+      details: `${isPromotion ? 'Promovare' : 'Retrogradare'} la ${RANK_LABELS[newRank]} — Motiv: ${rankReason.trim()}`,
     });
 
     await sendDiscordWebhook(
-      direction === 'up' ? 'Promovare Staff' : 'Retrogradare Staff',
-      `**${member.roblox_name}** a fost ${direction === 'up' ? 'promovat' : 'retrogradat'} de **${profile.roblox_name}**`,
+      isPromotion ? 'Promovare Staff' : 'Retrogradare Staff',
+      `**${member.roblox_name}** a fost ${isPromotion ? 'promovat' : 'retrogradat'} de **${profile.roblox_name}**`,
       [
         { name: 'Grad vechi', value: RANK_LABELS[member.rank], inline: true },
         { name: 'Grad nou', value: RANK_LABELS[newRank], inline: true },
         { name: 'Motiv', value: rankReason.trim() },
       ],
-      direction === 'up' ? DISCORD_COLORS.green : DISCORD_COLORS.orange,
+      isPromotion ? DISCORD_COLORS.green : DISCORD_COLORS.orange,
     );
 
     setRankModal(null);
+    setSelectedRank(null);
     setRankReason('');
     await loadMembers();
     setActionLoading(null);
@@ -186,11 +196,8 @@ export function MembersPage() {
         ) : (
           <div className="divide-y divide-slate-800">
             {filtered.map((m) => {
-              const rankIdx = RANK_ORDER.indexOf(m.rank);
               const isSelf = m.id === profile?.id;
               const canModifyThis = canManage && !isSelf && canModifyRank(profile, m.rank);
-              const canPromote = canModifyThis && rankIdx < RANK_ORDER.length - 1;
-              const canDemote = canModifyThis && rankIdx > 0;
               return (
                 <div key={m.id} className="px-5 py-4 flex items-center justify-between gap-3 hover:bg-slate-800/30 transition group">
                   <div className="flex items-center gap-3 min-w-0 flex-1">
@@ -209,6 +216,7 @@ export function MembersPage() {
                             Tu
                           </span>
                         )}
+
                         {!m.is_active && (
                           <span className="ml-2 text-xs px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-400 border border-rose-500/30">
                             Blocat
@@ -232,20 +240,12 @@ export function MembersPage() {
                     {canManage && (
                       <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition">
                         <button
-                          onClick={() => openRankModal(m, 'up')}
-                          disabled={!canPromote || actionLoading === m.id}
+                          onClick={() => openRankModal(m)}
+                          disabled={!canModifyThis || actionLoading === m.id}
                           className="text-slate-500 hover:text-emerald-400 transition p-1.5 rounded-lg hover:bg-slate-800 disabled:opacity-30 disabled:cursor-not-allowed"
-                          title="Promoveaza"
+                          title="Schimba grad"
                         >
-                          <ArrowUp className="w-4 h-4" />
-                        </button>
-                        <button
-                          onClick={() => openRankModal(m, 'down')}
-                          disabled={!canDemote || actionLoading === m.id}
-                          className="text-slate-500 hover:text-orange-400 transition p-1.5 rounded-lg hover:bg-slate-800 disabled:opacity-30 disabled:cursor-not-allowed"
-                          title="Retrogradare"
-                        >
-                          <ArrowDown className="w-4 h-4" />
+                          <ChevronUp className="w-4 h-4" />
                         </button>
                         <button
                           onClick={() => handleToggleActive(m)}
@@ -270,7 +270,7 @@ export function MembersPage() {
         )}
       </div>
 
-      {/* Rank change modal with required reason */}
+      {/* Rank change modal with rank selector */}
       {rankModal && (
         <div
           className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4"
@@ -282,22 +282,32 @@ export function MembersPage() {
           >
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-white font-semibold text-lg">
-                {rankModal.direction === 'up' ? 'Promoveaza' : 'Retrogradeaza'} — {rankModal.member.roblox_name}
+                Schimba Grad — {rankModal.roblox_name}
               </h3>
               <button onClick={() => setRankModal(null)} className="text-slate-400 hover:text-white transition">
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <div className="mb-4 space-y-1">
+            <div className="mb-4 space-y-2">
               <p className="text-sm text-slate-400">
-                Grad curent: <span className={RANK_COLORS[rankModal.member.rank].split(' ')[1]}>{RANK_LABELS[rankModal.member.rank]}</span>
+                Grad curent: <span className={RANK_COLORS[rankModal.rank].split(' ')[1]}>{RANK_LABELS[rankModal.rank]}</span>
               </p>
-              <p className="text-sm text-slate-400">
-                Grad nou:{' '}
-                <span className={RANK_COLORS[RANK_ORDER[RANK_ORDER.indexOf(rankModal.member.rank) + (rankModal.direction === 'up' ? 1 : -1)]].split(' ')[1]}>
-                  {RANK_LABELS[RANK_ORDER[RANK_ORDER.indexOf(rankModal.member.rank) + (rankModal.direction === 'up' ? 1 : -1)]]}
-                </span>
-              </p>
+              <div>
+                <label className="block text-sm font-medium text-slate-300 mb-1.5">Alege grad nou</label>
+                <select
+                  value={selectedRank || ''}
+                  onChange={(e) => setSelectedRank(e.target.value as StaffRank)}
+                  className="w-full bg-slate-800/60 border border-slate-700 rounded-xl px-3 py-2.5 text-white focus:outline-none focus:ring-2 focus:ring-sky-500/50 transition text-sm"
+                >
+                  <option value="" disabled>Selecteaza grad...</option>
+                  {availableRanks(rankModal).map((r) => (
+                    <option key={r} value={r}>
+                      {RANK_LABELS[r]} {RANK_LEVELS[r] > RANK_LEVELS[rankModal.rank] ? '(promovare)' : '(retrogradare)'}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
             </div>
             {rankError && (
               <div className="bg-rose-500/10 border border-rose-500/20 rounded-xl px-4 py-3 text-rose-400 text-sm mb-3">
@@ -317,10 +327,10 @@ export function MembersPage() {
             <div className="flex items-center gap-2">
               <button
                 onClick={confirmRankChange}
-                disabled={!rankReason.trim() || actionLoading === rankModal.member.id}
+                disabled={!rankReason.trim() || !selectedRank || actionLoading === rankModal.id}
                 className="flex-1 bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white font-semibold py-2.5 rounded-xl transition flex items-center justify-center gap-2 disabled:opacity-50"
               >
-                {actionLoading === rankModal.member.id ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Confirma'}
+                {actionLoading === rankModal.id ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Confirma'}
               </button>
               <button
                 onClick={() => setRankModal(null)}

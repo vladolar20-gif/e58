@@ -23,6 +23,8 @@ export interface StaffProfile {
   discord_name: string | null;
   discord_id: string | null;
   rank: StaffRank;
+  pending_rank: StaffRank | null;
+  pending_rank_reason: string | null;
   is_active: boolean;
   created_at: string;
   updated_at: string;

@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { KeyRound, Loader as Loader2, Search, Trash2, Mail, Gamepad2, MessageCircle, X } from 'lucide-react';
+import { KeyRound, Loader as Loader2, Search, Trash2, Mail, Gamepad2, MessageCircle, X, RotateCcw, Eye, EyeOff } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth, canManageAccounts } from '@/lib/auth';
 import { sendDiscordWebhook, DISCORD_COLORS } from '@/lib/discord';
@@ -20,7 +20,13 @@ export function AccountsPage() {
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [selected, setSelected] = useState<AccountInfo | null>(null);
   const [error, setError] = useState('');
+  const [showResetForm, setShowResetForm] = useState(false);
+  const [newPassword, setNewPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [resetLoading, setResetLoading] = useState(false);
+  const [resetSuccess, setResetSuccess] = useState(false);
   const canAccess = canManageAccounts(profile);
+  const isDeveloper = profile?.rank === 'discord_developer';
 
   useEffect(() => {
     if (canAccess) loadAccounts();
@@ -72,6 +78,48 @@ export function AccountsPage() {
       await loadAccounts();
     }
     setActionLoading(null);
+  };
+
+  const handleResetPassword = async () => {
+    if (!selected || !newPassword) return;
+    if (newPassword.length < 6) {
+      setError('Parola trebuie sa aiba cel putin 6 caractere.');
+      return;
+    }
+    setResetLoading(true);
+    setError('');
+    setResetSuccess(false);
+    const { error: rpcError } = await supabase.rpc('reset_user_password', {
+      target_user_uuid: selected.user_id,
+      new_password: newPassword,
+    });
+    if (rpcError) {
+      setError(rpcError.message || 'Nu am putut reseta parola.');
+    } else {
+      await supabase.from('logs').insert({
+        log_type: 'password_reset',
+        roblox_name: selected.roblox_name,
+        staff_name: profile?.roblox_name || null,
+        staff_rank: profile?.rank || null,
+        details: `Parola resetata pentru ${selected.roblox_name} (${selected.email})`,
+      });
+      await sendDiscordWebhook(
+        'Resetare Parola',
+        `**${profile?.roblox_name}** a resetat parola pentru **${selected.roblox_name}**`,
+        [
+          { name: 'Email', value: selected.email, inline: true },
+          { name: 'Grad', value: RANK_LABELS[selected.rank as StaffRank] || selected.rank, inline: true },
+        ],
+        DISCORD_COLORS.orange,
+      );
+      setResetSuccess(true);
+      setNewPassword('');
+      setTimeout(() => {
+        setResetSuccess(false);
+        setShowResetForm(false);
+      }, 2500);
+    }
+    setResetLoading(false);
   };
 
   const filtered = accounts.filter(
@@ -200,7 +248,7 @@ export function AccountsPage() {
       {selected && (
         <div
           className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4"
-          onClick={() => setSelected(null)}
+          onClick={() => { setSelected(null); setShowResetForm(false); setNewPassword(''); setError(''); setResetSuccess(false); }}
         >
           <div
             className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md shadow-2xl"
@@ -209,7 +257,7 @@ export function AccountsPage() {
             <div className="flex items-center justify-between p-5 border-b border-slate-800">
               <h3 className="text-lg font-bold text-white">Detalii Cont</h3>
               <button
-                onClick={() => setSelected(null)}
+                onClick={() => { setSelected(null); setShowResetForm(false); setNewPassword(''); setError(''); setResetSuccess(false); }}
                 className="text-slate-500 hover:text-slate-300 transition p-1 rounded-lg hover:bg-slate-800"
               >
                 <X className="w-5 h-5" />
@@ -288,6 +336,70 @@ export function AccountsPage() {
                   </span>
                 </div>
               </div>
+
+              {/* Reset password action — only Discord Developer */}
+              {isDeveloper && (
+                <div className="border-t border-slate-800 pt-4 space-y-3">
+                  {showResetForm ? (
+                    <div className="space-y-3">
+                      <div>
+                        <label className="text-xs text-slate-500 block mb-1.5">Parola noua pentru {selected.roblox_name}</label>
+                        <div className="relative">
+                          <input
+                            type={showPassword ? 'text' : 'password'}
+                            value={newPassword}
+                            onChange={(e) => setNewPassword(e.target.value)}
+                            placeholder="Minim 6 caractere"
+                            className="w-full bg-slate-950 border border-slate-700 rounded-xl pl-4 pr-11 py-2.5 text-white placeholder-slate-600 focus:outline-none focus:ring-2 focus:ring-amber-500/50 transition text-sm"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowPassword(!showPassword)}
+                            className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300"
+                          >
+                            {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                          </button>
+                        </div>
+                      </div>
+                      <div className="flex gap-2">
+                        <button
+                          onClick={handleResetPassword}
+                          disabled={resetLoading || !newPassword}
+                          className="flex-1 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-400 font-semibold py-2.5 rounded-xl transition flex items-center justify-center gap-2 disabled:opacity-50"
+                        >
+                          {resetLoading ? (
+                            <Loader2 className="w-5 h-5 animate-spin" />
+                          ) : resetSuccess ? (
+                            <>
+                              <RotateCcw className="w-5 h-5" />
+                              Parola a fost resetata!
+                            </>
+                          ) : (
+                            <>
+                              <RotateCcw className="w-5 h-5" />
+                              Confirma resetare
+                            </>
+                          )}
+                        </button>
+                        <button
+                          onClick={() => { setShowResetForm(false); setNewPassword(''); setError(''); }}
+                          className="px-4 bg-slate-800 hover:bg-slate-700 text-slate-400 font-semibold py-2.5 rounded-xl transition"
+                        >
+                          Anuleaza
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <button
+                      onClick={() => setShowResetForm(true)}
+                      className="w-full bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-400 font-semibold py-2.5 rounded-xl transition flex items-center justify-center gap-2"
+                    >
+                      <RotateCcw className="w-5 h-5" />
+                      Reseteaza parola
+                    </button>
+                  )}
+                </div>
+              )}
 
               {/* Delete action */}
               {selected.user_id !== profile?.user_id && (

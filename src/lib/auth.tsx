@@ -2,6 +2,7 @@ import { createContext, useContext, useState, useEffect, type ReactNode } from '
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from './supabase';
 import { RANK_LEVELS, type StaffProfile, type StaffRank } from './types';
+import { sendDiscordWebhook, DISCORD_COLORS } from './discord';
 
 interface AuthContextValue {
   session: Session | null;
@@ -65,17 +66,65 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       return { error: error.message };
     }
+
+    const { data: userData } = await supabase.auth.getUser();
+    const displayName = userData.user?.user_metadata?.roblox_name || email;
+
+    await supabase.from('logs').insert({
+      log_type: 'login',
+      roblox_name: displayName,
+      staff_name: displayName,
+      details: `Autentificare reusita: ${email}`,
+    });
+
+    await sendDiscordWebhook(
+      'Autentificare Staff',
+      `**${displayName}** s-a autentificat in portal`,
+      [
+        { name: 'Email', value: email, inline: true },
+      ],
+      DISCORD_COLORS.sky,
+    );
+
     return { error: null };
   };
 
   const signUp = async (email: string, password: string, meta?: { roblox_name?: string; roblox_id?: string; discord_name?: string; discord_id?: string }) => {
-    const { error } = await supabase.auth.signUp({ email, password, options: { data: meta } });
+    const { data, error } = await supabase.auth.signUp({ email, password, options: { data: meta } });
     if (error) {
       if (error.message.includes('already')) {
         return { error: 'Acest email este deja folosit.' };
       }
+      if (error.message.includes('Database error saving new user')) {
+        return { error: 'Nu am putut crea contul. Verifica datele si incearca din nou. Daca problema persista, contacteaza un Discord Developer.' };
+      }
       return { error: 'Nu am putut crea contul. Verifica datele si incearca din nou.' };
     }
+    if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+      return { error: 'Acest email este deja folosit. Daca e contul tau, incearca sa te autentifici sau reseteaza parola.' };
+    }
+
+    const displayName = meta?.roblox_name || email;
+
+    await supabase.from('logs').insert({
+      log_type: 'account_created',
+      roblox_name: displayName,
+      staff_name: displayName,
+      details: `Cont nou creat: ${email}`,
+    });
+
+    await sendDiscordWebhook(
+      'Cont Nou Staff',
+      `**${displayName}** si-a creat un cont nou de staff`,
+      [
+        { name: 'Email', value: email, inline: true },
+        { name: 'Roblox', value: meta?.roblox_name || '-', inline: true },
+        { name: 'Discord', value: meta?.discord_name || '-', inline: true },
+        { name: 'Grad initial', value: 'Trial Helper', inline: true },
+      ],
+      DISCORD_COLORS.green,
+    );
+
     return { error: null };
   };
 
