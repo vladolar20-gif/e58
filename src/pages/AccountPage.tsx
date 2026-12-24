@@ -1,9 +1,14 @@
 import { useState, useEffect } from 'react';
-import { User, Save, Check, Palette, Volume2, Info, Loader as Loader2 } from 'lucide-react';
+import { User, Save, Check, Palette, Volume2, Info, Loader as Loader2, Bot, Copy } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { supabase } from '@/lib/supabase';
 import { RANK_LABELS, RANK_COLORS } from '@/lib/types';
 import { formatDate } from '@/lib/utils';
+
+function discordInteractionsUrl(): string {
+  const url = import.meta.env.VITE_SUPABASE_URL;
+  return url ? `${url}/functions/v1/discord-verify` : 'Adresa nedisponibila';
+}
 
 export function AccountPage() {
   const { profile, refreshProfile } = useAuth();
@@ -216,6 +221,36 @@ export function AccountPage() {
           </button>
         </div>
       </div>
+
+      {profile?.rank === 'discord_developer' && (
+        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-3">
+          <div className="flex items-center gap-2 mb-1">
+            <Bot className="w-5 h-5 text-amber-400" />
+            <h3 className="text-white font-semibold">Bot Discord</h3>
+          </div>
+          <p className="text-slate-500 text-xs">
+            Seteaza aceasta adresa ca "Interactions Endpoint URL" in Discord Developer Portal,
+            la setarile aplicatiei (pagina generala a botului), apoi apasa Save Changes.
+          </p>
+          <div className="flex items-center gap-2">
+            <code className="flex-1 bg-zinc-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-300 overflow-x-auto whitespace-nowrap">
+              {discordInteractionsUrl()}
+            </code>
+            <button
+              type="button"
+              onClick={() => navigator.clipboard.writeText(discordInteractionsUrl())}
+              className="p-2 rounded-lg border border-slate-800 text-slate-400 hover:text-white hover:border-slate-700 transition"
+              title="Copiază adresa"
+            >
+              <Copy className="w-4 h-4" />
+            </button>
+          </div>
+          <p className="text-slate-600 text-xs">
+            Comanda /verify este deja inregistrata la bot. Dupa salvarea adresei, botul va fi
+            activ pe server si va putea emite codurile de inregistrare.
+          </p>
+        </div>
+      )}
 
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6">
         <div className="flex items-center gap-2 mb-4">
