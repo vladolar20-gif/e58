@@ -6,7 +6,8 @@ import { RANK_LABELS, RANK_COLORS } from '@/lib/types';
 import { formatDate } from '@/lib/utils';
 
 function discordInteractionsUrl(): string {
-  const url = import.meta.env.VITE_SUPABASE_URL;
+  const clientUrl = (supabase as unknown as { supabaseUrl?: string }).supabaseUrl;
+  const url = clientUrl || import.meta.env.VITE_SUPABASE_URL;
   return url ? `${url}/functions/v1/discord-verify` : 'Adresa nedisponibila';
 }
 
