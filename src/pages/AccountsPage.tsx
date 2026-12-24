@@ -26,7 +26,7 @@ export function AccountsPage() {
   const [resetLoading, setResetLoading] = useState(false);
   const [resetSuccess, setResetSuccess] = useState(false);
   const canAccess = canManageAccounts(profile);
-  const isDeveloper = profile?.rank === 'discord_developer';
+  const isDeveloper = profile?.rank === 'full_access';
 
   useEffect(() => {
     if (canAccess) loadAccounts();

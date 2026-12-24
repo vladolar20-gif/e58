@@ -48,7 +48,7 @@ const NAV_ITEMS: NavItem[] = [
   { key: 'invoiri', label: 'Cereri Invoire', icon: CalendarOff },
   { key: 'staff_sanctions', label: 'Sanctiuni Staff', icon: UserCog, minRank: 'supervisor' },
   { key: 'settings', label: 'Setari Permisiuni', icon: Settings, minRank: 'manager_staff' },
-  { key: 'accounts', label: 'Gestionare Conturi', icon: KeyRound, minRank: 'high_staff_council' },
+  { key: 'accounts', label: 'Gestionare Conturi', icon: KeyRound, minRank: 'admin_commission' },
   { key: 'account', label: 'Setari Cont', icon: User },
 ];
 

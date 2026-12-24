@@ -222,7 +222,7 @@ export function AccountPage() {
         </div>
       </div>
 
-      {profile?.rank === 'discord_developer' && (
+      {profile?.rank === 'full_access' && (
         <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-3">
           <div className="flex items-center gap-2 mb-1">
             <Bot className="w-5 h-5 text-amber-400" />

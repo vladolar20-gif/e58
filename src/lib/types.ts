@@ -3,17 +3,17 @@ export type StaffRank =
   | 'helper'
   | 'trial_moderator'
   | 'moderator'
-  | 'trial_administrator'
   | 'administrator'
   | 'supervisor'
   | 'operator'
+  | 'coordinator'
+  | 'assistant_manager'
   | 'manager_staff'
-  | 'high_staff_council'
+  | 'admin_commission'
   | 'community_manager'
   | 'co_owner'
-  | 'owner'
   | 'founder'
-  | 'discord_developer';
+  | 'full_access';
 
 export interface StaffProfile {
   id: string;
@@ -180,17 +180,17 @@ export const RANK_LABELS: Record<StaffRank, string> = {
   helper: 'Helper',
   trial_moderator: 'Trial Moderator',
   moderator: 'Moderator',
-  trial_administrator: 'Trial Administrator',
   administrator: 'Administrator',
-  supervisor: 'Supervisor',
+  supervisor: 'Supervizor',
   operator: 'Operator',
-  manager_staff: 'Manager Staff',
-  high_staff_council: 'Consiliul Superior High Staff',
+  coordinator: 'Cordonator STAFF',
+  assistant_manager: 'Asistent Manager STAFF',
+  manager_staff: 'Manager STAFF',
+  admin_commission: 'Comisia Administrativa',
   community_manager: 'Community Manager',
-  co_owner: 'Co-owner',
-  owner: 'Owner',
-  founder: 'Fondator Comunitate',
-  discord_developer: 'Discord Developer',
+  co_owner: 'Co-Fondator',
+  founder: 'Fondator',
+  full_access: 'Full Access',
 };
 
 export const RANK_ORDER: StaffRank[] = [
@@ -198,17 +198,17 @@ export const RANK_ORDER: StaffRank[] = [
   'helper',
   'trial_moderator',
   'moderator',
-  'trial_administrator',
   'administrator',
   'supervisor',
   'operator',
+  'coordinator',
+  'assistant_manager',
   'manager_staff',
-  'high_staff_council',
+  'admin_commission',
   'community_manager',
   'co_owner',
-  'owner',
   'founder',
-  'discord_developer',
+  'full_access',
 ];
 
 export const RANK_COLORS: Record<StaffRank, string> = {
@@ -216,17 +216,17 @@ export const RANK_COLORS: Record<StaffRank, string> = {
   helper: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30',
   trial_moderator: 'bg-teal-500/15 text-teal-400 border-teal-500/30',
   moderator: 'bg-sky-500/15 text-sky-400 border-sky-500/30',
-  trial_administrator: 'bg-cyan-500/15 text-cyan-400 border-cyan-500/30',
   administrator: 'bg-blue-500/15 text-blue-400 border-blue-500/30',
   supervisor: 'bg-orange-500/15 text-orange-400 border-orange-500/30',
   operator: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
+  coordinator: 'bg-lime-500/15 text-lime-400 border-lime-500/30',
+  assistant_manager: 'bg-cyan-500/15 text-cyan-400 border-cyan-500/30',
   manager_staff: 'bg-rose-500/15 text-rose-400 border-rose-500/30',
-  high_staff_council: 'bg-red-500/15 text-red-400 border-red-500/30',
+  admin_commission: 'bg-red-500/15 text-red-400 border-red-500/30',
   community_manager: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
   co_owner: 'bg-orange-500/15 text-orange-300 border-orange-500/30',
-  owner: 'bg-red-500/20 text-red-300 border-red-500/40',
   founder: 'bg-yellow-500/15 text-yellow-300 border-yellow-500/30',
-  discord_developer: 'bg-amber-500/20 text-amber-300 border-amber-500/40',
+  full_access: 'bg-amber-500/20 text-amber-300 border-amber-500/40',
 };
 
 export const RANK_LEVELS: Record<StaffRank, number> = {
@@ -234,17 +234,17 @@ export const RANK_LEVELS: Record<StaffRank, number> = {
   helper: 2,
   trial_moderator: 3,
   moderator: 4,
-  trial_administrator: 5,
-  administrator: 6,
-  supervisor: 7,
-  operator: 8,
-  manager_staff: 9,
-  high_staff_council: 10,
-  community_manager: 11,
-  co_owner: 12,
-  owner: 13,
+  administrator: 5,
+  supervisor: 6,
+  operator: 7,
+  coordinator: 8,
+  assistant_manager: 9,
+  manager_staff: 10,
+  admin_commission: 11,
+  community_manager: 12,
+  co_owner: 13,
   founder: 14,
-  discord_developer: 15,
+  full_access: 15,
 };
 
 export const SANCTION_LABELS: Record<SanctionType, string> = {

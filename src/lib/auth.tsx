@@ -178,7 +178,7 @@ export function canViewAllShifts(profile: StaffProfile | null): boolean {
 }
 
 export function canManageAccounts(profile: StaffProfile | null): boolean {
-  return hasRank(profile, 'high_staff_council');
+  return hasRank(profile, 'admin_commission');
 }
 
 export function canModifyRank(

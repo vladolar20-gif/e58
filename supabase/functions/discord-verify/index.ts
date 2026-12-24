@@ -97,13 +97,35 @@ async function handleVerifyCommand(
   );
   const config = await getBotConfig();
 
-  let hasStaffRole = false;
+  // Fetch all guild roles once and resolve the member's staff roles
+  let staffRoleMap: { roleId: string; rank: string }[] = [];
   if (config?.discord_bot_token) {
-    const staffRoleIds = await getStaffRoleIds(config.discord_bot_token);
-    hasStaffRole = memberRoles.some((r) => staffRoleIds.has(r));
+    const res = await fetch(`https://discord.com/api/v10/guilds/${GUILD_ID}/roles`, {
+      headers: { Authorization: `Bot ${config.discord_bot_token}` },
+    });
+    if (res.ok) {
+      const roles = (await res.json()) as { id: string }[];
+      const { data: mapRows } = await supabase.from("discord_role_map").select("discord_role_id, rank");
+      if (mapRows) {
+        const known = new Set(roles.map((r) => r.id));
+        staffRoleMap = mapRows
+          .filter((m) => known.has(m.discord_role_id))
+          .map((m) => ({ roleId: m.discord_role_id, rank: m.rank }));
+      }
+    }
   }
-  if (!hasStaffRole) {
-    return interactionResponse("❌ Nu ai grad de staff pe serverul E58 ROMANIA ROLEPLAY. Contul nu poate fi creat.");
+
+  // Highest role the member holds (later rows in the map are higher ranks)
+  let memberRank: string | null = null;
+  for (const { roleId, rank } of staffRoleMap) {
+    if (memberRoles.includes(roleId)) memberRank = rank;
+  }
+  if (!memberRank || memberRank === 'full_access') {
+    return interactionResponse(
+      memberRank === 'full_access'
+        ? "❌ Gradul Full Access nu poate fi atribuit prin bot."
+        : "❌ Nu ai grad de staff pe serverul E58 ROMANIA ROLEPLAY. Contul nu poate fi creat.",
+    );
   }
 
   const cleanEmail = String(emailRaw).trim().toLowerCase();
