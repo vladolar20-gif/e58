@@ -1,0 +1,232 @@
+import { createClient } from "npm:@supabase/supabase-js@2.57.4";
+import { createPublicKey, verify as verifySignature } from "node:crypto";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Client-Info, Apikey, X-Api-Key, X-Signature-Ed25519, X-Signature-Timestamp",
+};
+
+// E58 ROMANIA ROLEPLAY Discord guild
+const GUILD_ID = "1572857223879860309";
+
+const STAFF_ROLE_NAMES = [
+  "trial helper", "helper", "trial moderator", "moderator", "trial administrator",
+  "administrator", "supervisor", "operator", "manager staff", "high staff",
+  "high staff council", "community manager", "co-owner", "co_owner", "owner",
+  "fondator", "founder", "discord developer", "staff",
+];
+
+interface BotConfig {
+  discord_public_key: string;
+  discord_bot_token: string;
+}
+
+async function getBotConfig(): Promise<BotConfig | null> {
+  const supabase = createClient(
+    Deno.env.get("SUPABASE_URL")!,
+    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+  );
+  const { data } = await supabase.from("bot_config").select("key, value");
+  if (!data) return null;
+  const map = Object.fromEntries(data.map((r) => [r.key, r.value]));
+  return {
+    discord_public_key: map.discord_public_key || "",
+    discord_bot_token: map.discord_bot_token || "",
+  };
+}
+
+function json(data: unknown, status = 200): Response {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+}
+
+function interactionResponse(content: string): Response {
+  return new Response(
+    JSON.stringify({ type: 4, data: { flags: 64, content } }),
+    { status: 200, headers: { "Content-Type": "application/json" } },
+  );
+}
+
+// Ed25519 signature check required by Discord for interactions endpoints
+function verifyDiscordSignature(publicKeyHex: string, req: Request, body: string): boolean {
+  try {
+    const signature = req.headers.get("X-Signature-Ed25519");
+    const timestamp = req.headers.get("X-Signature-Timestamp");
+    if (!signature || !timestamp || !publicKeyHex) return false;
+
+    const key = createPublicKey({
+      key: Buffer.concat([
+        Buffer.from("302a300506032b6570032100", "hex"),
+        Buffer.from(publicKeyHex, "hex"),
+      ]),
+      format: "der",
+      type: "spki",
+    });
+
+    return verifySignature(
+      "ed25519",
+      Buffer.concat([Buffer.from(timestamp), Buffer.from(body)]),
+      key,
+      Buffer.from(signature, "hex"),
+    );
+  } catch {
+    return false;
+  }
+}
+
+async function getStaffRoleIds(botToken: string): Promise<Set<string>> {
+  const res = await fetch(`https://discord.com/api/v10/guilds/${GUILD_ID}/roles`, {
+    headers: { Authorization: `Bot ${botToken}` },
+  });
+  if (!res.ok) return new Set();
+  const roles = (await res.json()) as { id: string; name: string }[];
+  return new Set(roles.filter((r) => STAFF_ROLE_NAMES.includes(r.name.toLowerCase())).map((r) => r.id));
+}
+
+async function handleVerifyCommand(
+  user: { id: string; username: string },
+  memberRoles: string[],
+  emailRaw: string,
+): Promise<Response> {
+  const supabase = createClient(
+    Deno.env.get("SUPABASE_URL")!,
+    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+  );
+  const config = await getBotConfig();
+
+  let hasStaffRole = false;
+  if (config?.discord_bot_token) {
+    const staffRoleIds = await getStaffRoleIds(config.discord_bot_token);
+    hasStaffRole = memberRoles.some((r) => staffRoleIds.has(r));
+  }
+  if (!hasStaffRole) {
+    return interactionResponse("❌ Nu ai grad de staff pe serverul E58 ROMANIA ROLEPLAY. Contul nu poate fi creat.");
+  }
+
+  const cleanEmail = String(emailRaw).trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    return interactionResponse("❌ Adresa de email nu este valida. Exemplu: /verify email:nume@exemplu.com");
+  }
+
+  const code = String(Math.floor(100000 + Math.random() * 900000));
+  const { error: insertError } = await supabase.from("discord_verifications").insert({
+    discord_user_id: user.id,
+    discord_username: user.username,
+    email: cleanEmail,
+    code,
+  });
+  if (insertError) {
+    return interactionResponse("❌ Nu am putut genera codul. Incearca din nou.");
+  }
+
+  return interactionResponse(
+    `✅ Verificare reusita, **${user.username}**!\n\n` +
+    `Codul tau de inregistrare: \`${code}\`\n` +
+    `Email: \`${cleanEmail}\`\n\n` +
+    `Introdu acest cod in portal la inregistrare. Codul expira in 30 de minute.`,
+  );
+}
+
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") {
+    return new Response(null, { status: 200, headers: corsHeaders });
+  }
+
+  try {
+    const body = req.method === "POST" ? await req.json().catch(() => ({})) : {};
+    const action = body.action as string | undefined;
+
+    // ---------- Portal route: consume a code at signup ----------
+    if (action === "check_code") {
+      const supabaseAnon = createClient(
+        Deno.env.get("SUPABASE_URL")!,
+        Deno.env.get("SUPABASE_ANON_KEY")!,
+      );
+      const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+      const { data: rate } = await supabaseAnon.rpc("check_verification_rate", { p_ip: ip }).maybeSingle();
+      if (rate && !(rate as { allowed: boolean }).allowed) {
+        return json({ error: "Prea multe incercari. Incearca din nou intr-o ora." }, 429);
+      }
+
+      const { email, code } = body;
+      if (!email || !code) {
+        return json({ error: "Email si cod sunt obligatorii." }, 400);
+      }
+
+      const supabase = createClient(
+        Deno.env.get("SUPABASE_URL")!,
+        Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+      );
+
+      const { data: verification, error: verifyError } = await supabase
+        .from("discord_verifications")
+        .select("id, discord_username, used, expires_at")
+        .eq("code", String(code).trim())
+        .ilike("email", String(email).trim())
+        .maybeSingle();
+
+      if (verifyError || !verification) {
+        return json({ error: "Cod invalid pentru acest email." }, 400);
+      }
+      if (verification.used) {
+        return json({ error: "Acest cod a fost deja folosit." }, 400);
+      }
+      if (new Date(verification.expires_at).getTime() < Date.now()) {
+        return json({ error: "Codul a expirat. Ruleaza /verify din nou pe Discord." }, 400);
+      }
+
+      const { error: updateError } = await supabase
+        .from("discord_verifications")
+        .update({ used: true })
+        .eq("id", verification.id);
+      if (updateError) {
+        return json({ error: "Nu am putut valida codul. Incearca din nou." }, 500);
+      }
+
+      return json({ success: true, discord_username: verification.discord_username });
+    }
+
+    // ---------- Discord interactions endpoint (the bot itself) ----------
+    const config = await getBotConfig();
+    const rawBody = JSON.stringify(body);
+
+    // Discord sends a PING when you first save the interactions endpoint URL
+    if (body.type === 1) {
+      return json({ type: 1 });
+    }
+
+    if (!config || !config.discord_public_key) {
+      return json({ error: "Bot necofigurat: lipseste cheia publica Discord." }, 500);
+    }
+
+    const req2 = new Request(req.url, {
+      method: req.method,
+      headers: req.headers,
+      body: rawBody,
+    });
+    if (!verifyDiscordSignature(config.discord_public_key, req2, rawBody)) {
+      return json({ error: "Semnatura invalida" }, 401);
+    }
+
+    if (body.type === 2 && body.data?.name === "verify") {
+      const member = body.member;
+      if (!member?.user) return interactionResponse("❌ Nu am putut identifica membrul.");
+      const emailOption = (body.data.options || []).find((o: { name: string }) => o.name === "email");
+      if (!emailOption?.value) {
+        return interactionResponse("❌ Te rugam sa introduci emailul: /verify email:adresa@exemplu.com");
+      }
+      return await handleVerifyCommand(
+        { id: member.user.id, username: member.user.username },
+        member.roles || [],
+        emailOption.value,
+      );
+    }
+
+    return json({ error: "Comanda necunoscuta" }, 400);
+  } catch (err) {
+    return json({ error: err?.message || "Eroare interna" }, 500);
+  }
+});

@@ -1,2 +1,5 @@
 [functions.log-sanction]
 verify_jwt = false
+
+[functions.discord-verify]
+verify_jwt = false

@@ -5,6 +5,7 @@
 - **Portal-Staff-E58**: Staff/admin portal built with Vite + React for the **E58 ROMÂNIA ROLEPLAY** gaming community.
 - Integrates with **Discord** (username + ID) and **Roblox** (username + ID) platforms.
 - Audience: staff members with role-based permission levels (e.g., "Discord Developer" = maximum permissions).
+- Account creation is restricted to Discord staff: users must have a staff role on the Discord server **ID `1572857223879860309`** to register.
 
 ## Brand personality & voice
 
@@ -13,32 +14,34 @@
 
 ## Visual design & UX direction
 
-- **New visual identity (full UI redesign)**: very dark background with **gold accent** (replaced old blue scheme); **Space Grotesk** for headings, **Inter** for body; blur effects, subtle shadows, hover animations on menu and cards.
-- **Navigation shell**: sidebar with gold logo, active-page indicator via vertical bar, round avatar with user initial; mobile uses a drawer menu with hamburger button (replaced old horizontal bar).
-- **Auth screens**: card on blurred background; Roblox/Discord fields laid out in two columns for compactness.
-- **Dashboard**: clock-in card with gold gradient, restyled stats and lists, user grade shown next to title.
-- **Staff grade colors** recalibrated for the dark/gold theme (purple tones removed).
-- Portal has a **Jurnal** page in the menu for viewing all logged actions.
-- Account detail view uses a modal (`selected` state) to show per-account info and actions.
-- Permission-gated UI: sensitive buttons (e.g., password reset) are rendered only for the maximum-permission grade.
-- **Pending**: secondary pages (Ture, Sanctiuni, Warn-uri, Membri etc.) still use old card styling; user hasn't yet confirmed restyling them.
+- **Visual identity**: very dark background with **gold accent**; **Space Grotesk** headings, **Inter** body; blur effects, subtle shadows, hover animations on menu and cards.
+- **Navigation shell**: sidebar with gold logo, active-page vertical bar indicator, round avatar with user initial; mobile drawer menu with hamburger.
+- **Auth screens**: card on blurred background; Roblox/Discord fields in two columns. Registration now includes a Discord verification step (email + 6-digit code).
+- **Dashboard**: clock-in card with gold gradient, restyled stats and lists, user grade next to title.
+- Staff grade colors recalibrated for dark/gold theme (purple tones removed).
+- **Jurnal** page for viewing all logged actions; account detail view uses a modal (`selected` state).
+- Permission-gated UI: sensitive buttons (e.g., password reset) render only for maximum-permission grade.
+- **Pending**: secondary pages (Ture, Sanctiuni, Warn-uri, Membri etc.) still use old card styling — awaiting user confirmation to restyle.
 
 ## Decisions, constraints & rationale
 
-- **Auth flow**: Standard app registration flow is the canonical way to create accounts. Manual DB insertion causes hard-to-trace auth failures — avoid it.
-- **Sessions table**: `user` column is typed as `text`, not numeric ID. Auth functions must apply proper type conversion when comparing/querying.
-- **Login output**: Successful authentication returns an **access token**. Authentication credentials for staff accounts exist and are referenced via secure storage — never store or display them in memory.
+- **Auth flow**: standard registration is canonical; manual DB insertion causes untraceable auth failures — avoid.
+- **Registration gated by Discord staff verification** (new):
+  - Bot lives inside the portal — no separate hosting. Discord Interactions hit a secured portal endpoint (`discord-verify` server function), cryptographically signed so only Discord can call it.
+  - Flow: staff run `/verify <email>` on Discord → if they hold a staff role (Trial Helper, Helper, Moderator, Administrator, etc.), bot DMs a **6-digit code valid 30 minutes** → user completes registration in portal with email + code.
+  - Enforcement is at **database level**: DB rejects account creation without a valid Discord verification for that email.
+  - Rate limiting: max **5 code attempts per hour**.
+  - A config table stores bot keys; secrets (Public Key, bot token) are kept in secure storage — never in memory or code.
+- **Sessions table**: `user` column is `text`, not numeric ID — auth functions must convert types when comparing/querying.
+- Successful auth returns an **access token**. Staff credentials exist only via secure storage — never store/display them in memory.
 - **Account fields**: email, password, Discord grade/role, Roblox username + numeric ID, Discord username + numeric ID.
-- **Password policy**: minimum 6 characters; reset requires entering and confirming a new password.
-- **Password reset feature**: DB function + UI button on account detail page, visible only to Discord Developer grade; logged to DB + Discord like other actions. `showResetForm` state must be reset when the account modal closes (`setSelected(null)`).
-- **Logging system — two destinations**:
-  - DB: `logs` table stores all important staff actions (sanctions, warnings, promotions/demotions, staff shifts, announcements, account modifications, password resets).
-  - Discord: all actions also sent as automated messages to a Discord log channel via webhook named "E58 ROMÂNIA ROLEPLAY · Staff Portal".
-- **`log-sanction` endpoint**: Roblox game servers can push sanctions directly into the portal via an API key; those sanctions auto-flow into both the DB logs and Discord.
+- **Password policy**: min 6 characters; reset requires confirm; reset button visible only to Discord Developer grade; `showResetForm` must reset when account modal closes (`setSelected(null)`).
+- **Logging — two destinations**: DB `logs` table (sanctions, warnings, promotions/demotions, shifts, announcements, account changes, password resets) + Discord log channel via webhook "E58 ROMÂNIA ROLEPLAY · Staff Portal".
+- **`log-sanction` endpoint**: Roblox game servers push sanctions via API key; they auto-flow into DB logs and Discord.
 
 ## Open questions & assumptions
 
+- **Pending from user**: Discord application **Public Key** and **bot token** (to be stored securely), plus setting the Interactions Endpoint URL to the `discord-verify` function in the Discord Developer Portal — bot is not yet live.
 - Backend stack and auth mechanism (JWT vs session) not yet confirmed.
-- Discord webhook URL/value not yet surfaced in code review; user may want to change the target log channel.
-- Whether to restyle remaining secondary pages to the new design — awaiting user confirmation.
-- Whether the new dark/gold identity should extend to any future pages/components by default.
+- Whether to restyle remaining secondary pages to the new design — awaiting confirmation.
+- Whether dark/gold identity should extend by default to all future pages/components.
