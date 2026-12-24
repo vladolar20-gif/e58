@@ -1,10 +1,12 @@
-import { type ReactNode } from 'react';
-import { LayoutDashboard, Clock, Gavel, TriangleAlert as AlertTriangle, BookOpen, ScrollText, Users, Megaphone, CalendarOff, UserCog, Settings, User, Shield, LogOut, Scale, KeyRound } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+import {
+  LayoutDashboard, Clock, Gavel, TriangleAlert as AlertTriangle, BookOpen, ScrollText, Users,
+  Megaphone, CalendarOff, UserCog, Settings, User, Shield, LogOut, Scale, KeyRound, Menu, X,
+} from 'lucide-react';
 import { useAuth, hasRank, canViewLogs, canManageAccounts } from '@/lib/auth';
 import {
   RANK_LABELS,
   RANK_COLORS,
-  RANK_ORDER,
   type StaffProfile,
   type StaffRank,
 } from '@/lib/types';
@@ -61,6 +63,22 @@ function rankMatches(profile: StaffProfile | null, item: NavItem): boolean {
   return true;
 }
 
+function BrandMark() {
+  return (
+    <div className="flex items-center gap-3">
+      <div className="w-10 h-10 rounded-xl bg-amber-500 flex items-center justify-center shadow-lg shadow-amber-500/25">
+        <Shield className="w-5 h-5 text-zinc-950" />
+      </div>
+      <div>
+        <h1 className="font-display text-sm font-bold text-white leading-tight tracking-wide">
+          E58 ROMÂNIA
+        </h1>
+        <p className="text-[11px] uppercase tracking-[0.2em] text-amber-500/90">Portal Staff</p>
+      </div>
+    </div>
+  );
+}
+
 export function AppLayout({
   currentPage,
   onNavigate,
@@ -71,115 +89,115 @@ export function AppLayout({
   children: ReactNode;
 }) {
   const { profile, signOut } = useAuth();
+  const [mobileOpen, setMobileOpen] = useState(false);
   const visibleItems = NAV_ITEMS.filter((item) => rankMatches(profile, item));
 
-  return (
-    <div className="min-h-screen bg-slate-950 flex">
-      {/* Sidebar */}
-      <aside className="w-64 bg-slate-900 border-r border-slate-800 flex flex-col fixed lg:sticky top-0 h-screen z-40 hidden lg:flex">
-        <div className="p-5 border-b border-slate-800">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-500 to-blue-700 flex items-center justify-center shadow-lg shadow-sky-500/20">
-              <Shield className="w-5 h-5 text-white" />
-            </div>
-            <div>
-              <h1 className="text-sm font-bold text-white leading-tight">STAFF E58 ROMÂNIA ROLEPLAY</h1>
-              <p className="text-xs text-slate-500">Portal Staff</p>
-            </div>
-          </div>
-        </div>
+  const navigate = (page: Page) => {
+    onNavigate(page);
+    setMobileOpen(false);
+  };
 
-        <nav className="flex-1 overflow-y-auto p-3 space-y-1">
-          {visibleItems.map((item) => {
-            const Icon = item.icon;
-            const active = currentPage === item.key;
-            return (
-              <button
-                key={item.key}
-                onClick={() => onNavigate(item.key)}
-                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition ${
-                  active
-                    ? 'bg-sky-500/15 text-sky-400 border border-sky-500/30'
-                    : 'text-slate-400 hover:text-white hover:bg-slate-800/50 border border-transparent'
-                }`}
-              >
-                <Icon className="w-5 h-5 flex-shrink-0" />
-                {item.label}
-              </button>
-            );
-          })}
-        </nav>
+  const sidebar = (
+    <div className="flex flex-col h-full bg-zinc-950 border-r border-zinc-800/80">
+      <div className="p-5 border-b border-zinc-800/80">
+        <BrandMark />
+      </div>
 
-        <div className="p-3 border-t border-slate-800">
-          <div className="flex items-center gap-3 px-3 py-2 mb-2">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-500 to-blue-700 flex items-center justify-center text-white font-bold text-sm">
-              {(profile?.roblox_name || '?')[0]?.toUpperCase()}
-            </div>
-            <div className="flex-1 min-w-0">
-              <p className="text-sm text-white font-medium truncate">
-                {profile?.roblox_name || 'Fara nume'}
-              </p>
-              {profile?.rank && (
-                <span
-                  className={`text-xs px-2 py-0.5 rounded-full border ${RANK_COLORS[profile.rank]}`}
-                >
-                  {RANK_LABELS[profile.rank]}
-                </span>
+      <nav className="flex-1 overflow-y-auto p-3 space-y-0.5">
+        {visibleItems.map((item) => {
+          const Icon = item.icon;
+          const active = currentPage === item.key;
+          return (
+            <button
+              key={item.key}
+              onClick={() => navigate(item.key)}
+              className={`group relative w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+                active
+                  ? 'bg-amber-500/10 text-amber-400'
+                  : 'text-zinc-400 hover:text-zinc-100 hover:bg-zinc-900'
+              }`}
+            >
+              {active && (
+                <span className="absolute left-0 top-1/2 -translate-y-1/2 h-5 w-0.5 rounded-full bg-amber-500" />
               )}
-            </div>
+              <Icon className={`w-[18px] h-[18px] flex-shrink-0 transition-transform group-hover:scale-110 ${active ? 'text-amber-400' : 'text-zinc-500'}`} />
+              {item.label}
+            </button>
+          );
+        })}
+      </nav>
+
+      <div className="p-3 border-t border-zinc-800/80">
+        <div className="flex items-center gap-3 px-2 py-2 mb-1.5">
+          <div className="w-9 h-9 rounded-full bg-gradient-to-br from-amber-400 to-orange-600 flex items-center justify-center text-zinc-950 font-display font-bold text-sm">
+            {(profile?.roblox_name || '?')[0]?.toUpperCase()}
           </div>
-          <button
-            onClick={() => signOut()}
-            className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 transition"
-          >
-            <LogOut className="w-5 h-5" />
-            Deconectare
-          </button>
+          <div className="flex-1 min-w-0">
+            <p className="text-sm text-white font-medium truncate">
+              {profile?.roblox_name || 'Fara nume'}
+            </p>
+            {profile?.rank && (
+              <span className={`inline-block mt-0.5 text-[11px] px-2 py-0.5 rounded-full border ${RANK_COLORS[profile.rank]}`}>
+                {RANK_LABELS[profile.rank]}
+              </span>
+            )}
+          </div>
         </div>
+        <button
+          onClick={() => signOut()}
+          className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-zinc-400 hover:text-rose-400 hover:bg-rose-500/10 transition-colors"
+        >
+          <LogOut className="w-[18px] h-[18px]" />
+          Deconectare
+        </button>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="min-h-screen flex">
+      {/* Desktop sidebar */}
+      <aside className="w-64 hidden lg:flex fixed top-0 bottom-0 left-0 z-40">
+        {sidebar}
       </aside>
 
-      {/* Mobile top bar */}
-      <div className="flex-1 flex flex-col min-w-0">
-        <div className="lg:hidden sticky top-0 z-30 bg-slate-900 border-b border-slate-800 px-4 py-3 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-sky-500 to-blue-700 flex items-center justify-center">
-              <Shield className="w-4 h-4 text-white" />
-            </div>
-            <span className="text-sm font-bold text-white">STAFF E58 ROMÂNIA ROLEPLAY</span>
-          </div>
+      {/* Mobile drawer */}
+      {mobileOpen && (
+        <div className="lg:hidden fixed inset-0 z-50">
+          <div
+            className="absolute inset-0 bg-zinc-950/80 backdrop-blur-sm"
+            onClick={() => setMobileOpen(false)}
+          />
+          <aside className="absolute left-0 top-0 bottom-0 w-72 shadow-2xl shadow-black/50">
+            <button
+              onClick={() => setMobileOpen(false)}
+              className="absolute -right-11 top-4 p-2 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-400 hover:text-white transition"
+              aria-label="Inchide meniul"
+            >
+              <X className="w-5 h-5" />
+            </button>
+            {sidebar}
+          </aside>
+        </div>
+      )}
+
+      <div className="flex-1 flex flex-col min-w-0 lg:pl-64">
+        {/* Mobile top bar */}
+        <header className="lg:hidden sticky top-0 z-40 bg-zinc-950/95 backdrop-blur border-b border-zinc-800/80 px-4 py-3 flex items-center justify-between">
           <button
-            onClick={() => signOut()}
-            className="text-slate-400 hover:text-rose-400 p-2 rounded-lg transition"
+            onClick={() => setMobileOpen(true)}
+            className="p-2 -ml-2 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-900 transition"
+            aria-label="Deschide meniul"
           >
-            <LogOut className="w-5 h-5" />
+            <Menu className="w-5 h-5" />
           </button>
-        </div>
-
-        {/* Mobile nav scroll */}
-        <div className="lg:hidden sticky top-[57px] z-20 bg-slate-900/95 backdrop-blur border-b border-slate-800 overflow-x-auto">
-          <div className="flex gap-1 p-2 min-w-max">
-            {visibleItems.map((item) => {
-              const Icon = item.icon;
-              const active = currentPage === item.key;
-              return (
-                <button
-                  key={item.key}
-                  onClick={() => onNavigate(item.key)}
-                  className={`flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium whitespace-nowrap transition ${
-                    active
-                      ? 'bg-sky-500/15 text-sky-400 border border-sky-500/30'
-                      : 'text-slate-400 hover:text-white hover:bg-slate-800/50 border border-transparent'
-                  }`}
-                >
-                  <Icon className="w-4 h-4" />
-                  {item.label}
-                </button>
-              );
-            })}
+          <span className="font-display text-sm font-bold tracking-wide text-white">E58 ROMÂNIA</span>
+          <div className="w-9 h-9 rounded-full bg-gradient-to-br from-amber-400 to-orange-600 flex items-center justify-center text-zinc-950 font-display font-bold text-sm">
+            {(profile?.roblox_name || '?')[0]?.toUpperCase()}
           </div>
-        </div>
+        </header>
 
-        <main className="flex-1 p-4 lg:p-6 overflow-x-hidden">{children}</main>
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 overflow-x-hidden">{children}</main>
       </div>
     </div>
   );

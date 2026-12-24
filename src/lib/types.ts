@@ -212,7 +212,7 @@ export const RANK_ORDER: StaffRank[] = [
 ];
 
 export const RANK_COLORS: Record<StaffRank, string> = {
-  trial_helper: 'bg-slate-500/15 text-slate-400 border-slate-500/30',
+  trial_helper: 'bg-zinc-500/15 text-zinc-300 border-zinc-500/30',
   helper: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30',
   trial_moderator: 'bg-teal-500/15 text-teal-400 border-teal-500/30',
   moderator: 'bg-sky-500/15 text-sky-400 border-sky-500/30',
@@ -221,12 +221,12 @@ export const RANK_COLORS: Record<StaffRank, string> = {
   supervisor: 'bg-orange-500/15 text-orange-400 border-orange-500/30',
   operator: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
   manager_staff: 'bg-rose-500/15 text-rose-400 border-rose-500/30',
-  high_staff_council: 'bg-fuchsia-500/15 text-fuchsia-400 border-fuchsia-500/30',
-  community_manager: 'bg-violet-500/15 text-violet-400 border-violet-500/30',
-  co_owner: 'bg-indigo-500/15 text-indigo-400 border-indigo-500/30',
-  owner: 'bg-red-500/15 text-red-400 border-red-500/30',
-  founder: 'bg-yellow-500/15 text-yellow-400 border-yellow-500/30',
-  discord_developer: 'bg-lime-500/15 text-lime-400 border-lime-500/30',
+  high_staff_council: 'bg-red-500/15 text-red-400 border-red-500/30',
+  community_manager: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
+  co_owner: 'bg-orange-500/15 text-orange-300 border-orange-500/30',
+  owner: 'bg-red-500/20 text-red-300 border-red-500/40',
+  founder: 'bg-yellow-500/15 text-yellow-300 border-yellow-500/30',
+  discord_developer: 'bg-amber-500/20 text-amber-300 border-amber-500/40',
 };
 
 export const RANK_LEVELS: Record<StaffRank, number> = {
@@ -261,7 +261,7 @@ export const SANCTION_COLORS: Record<SanctionType, string> = {
   temp_ban: 'bg-orange-500/15 text-orange-400 border-orange-500/30',
   permanent_ban: 'bg-rose-500/15 text-rose-400 border-rose-500/30',
   warning: 'bg-yellow-500/15 text-yellow-400 border-yellow-500/30',
-  mute: 'bg-purple-500/15 text-purple-400 border-purple-500/30',
+  mute: 'bg-sky-500/15 text-sky-400 border-sky-500/30',
   ban: 'bg-red-500/15 text-red-400 border-red-500/30',
 };
 
@@ -292,5 +292,5 @@ export const CATEGORY_COLORS: Record<string, string> = {
   chat: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30',
   exploit: 'bg-rose-500/15 text-rose-400 border-rose-500/30',
   comportament: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
-  altul: 'bg-slate-500/15 text-slate-400 border-slate-500/30',
+  altul: 'bg-zinc-500/15 text-zinc-400 border-zinc-500/30',
 };
