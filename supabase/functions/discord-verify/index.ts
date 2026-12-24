@@ -115,16 +115,23 @@ async function handleVerifyCommand(
     }
   }
 
-  // Highest role the member holds (later rows in the map are higher ranks)
+  // Highest role the member holds, by portal rank level (RANK_LEVELS order reversed:
+  // map rows ordered by seniority so the last matching wins)
+  const RANK_SENIORITY = [
+    'trial_helper', 'helper', 'trial_moderator', 'moderator', 'administrator',
+    'supervisor', 'operator', 'coordinator', 'assistant_manager', 'manager_staff',
+    'admin_commission', 'community_manager', 'co_owner', 'founder',
+  ];
   let memberRank: string | null = null;
   for (const { roleId, rank } of staffRoleMap) {
-    if (memberRoles.includes(roleId)) memberRank = rank;
+    if (!memberRoles.includes(roleId)) continue;
+    if (!memberRank || RANK_SENIORITY.indexOf(rank) > RANK_SENIORITY.indexOf(memberRank)) {
+      memberRank = rank;
+    }
   }
-  if (!memberRank || memberRank === 'full_access') {
+  if (!memberRank) {
     return interactionResponse(
-      memberRank === 'full_access'
-        ? "❌ Gradul Full Access nu poate fi atribuit prin bot."
-        : "❌ Nu ai grad de staff pe serverul E58 ROMANIA ROLEPLAY. Contul nu poate fi creat.",
+      "❌ Nu ai grad de staff pe serverul E58 ROMANIA ROLEPLAY. Contul nu poate fi creat.",
     );
   }
 
@@ -139,6 +146,7 @@ async function handleVerifyCommand(
     discord_username: user.username,
     email: cleanEmail,
     code,
+    assigned_rank: memberRank,
   });
   if (insertError) {
     return interactionResponse("❌ Nu am putut genera codul. Incearca din nou.");

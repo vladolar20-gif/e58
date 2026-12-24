@@ -1,13 +1,13 @@
 {
   "projectId": "72900445",
   "functions": {
+    "discord-verify": {
+      "hasChanged": false,
+      "hash": "5ed2d88401e3fe7be700fdce951c07dd85fbfd5ad6178bac77b654b303904bfc"
+    },
     "log-sanction": {
       "hasChanged": false,
       "hash": "ea4cf337a7f44b19441e437ece0fd2643b349dcfcd868012410c98a9526b53f3"
-    },
-    "discord-verify": {
-      "hasChanged": false,
-      "hash": "bb55edeb347a3800591e689385d29265a7240d2cf3a6c64e8c549d8cc0d25a63"
     }
   }
 }
