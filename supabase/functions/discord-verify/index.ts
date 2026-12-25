@@ -163,10 +163,40 @@ async function handleVerifyCommand(
 
 // -------- Portal sync actions (called by the frontend, protected by secret) --------
 
+async function fetchMember(
+  botToken: string,
+  discordQuery: string,
+): Promise<{ id: string; user?: { username?: string }; roles?: string[] } | null> {
+  const q = discordQuery.trim();
+  if (/^\d{15,21}$/.test(q)) {
+    const res = await fetch(
+      `https://discord.com/api/v10/guilds/${GUILD_ID}/members/${q}`,
+      { headers: { Authorization: `Bot ${botToken}` } },
+    );
+    if (res.ok) return await res.json();
+    return null;
+  }
+  const res = await fetch(
+    `https://discord.com/api/v10/guilds/${GUILD_ID}/members/search?query=${encodeURIComponent(q)}&limit=10`,
+    { headers: { Authorization: `Bot ${botToken}` } },
+  );
+  if (!res.ok) return null;
+  const members = (await res.json()) as { user: { id: string; username: string; global_name?: string | null }; nick?: string | null }[];
+  const lower = q.toLowerCase();
+  const exact = members.find(
+    (m) =>
+      m.user.username.toLowerCase() === lower ||
+      (m.user.global_name || "").toLowerCase() === lower ||
+      (m.nick || "").toLowerCase() === lower,
+  );
+  return exact || null;
+}
+
 async function syncByEmail(
   emailRaw: string,
   discordId: string,
   mode: "login" | "register",
+  discordQuery?: string,
 ): Promise<Response> {
   const supabase = createClient(
     Deno.env.get("SUPABASE_URL")!,
@@ -177,11 +207,21 @@ async function syncByEmail(
 
   const cleanEmail = String(emailRaw).trim().toLowerCase();
 
-  // Find the Discord member: prefer the profile's stored discord_id
+  // Find the Discord member: registration resolves by ID or username;
+  // login uses the profile's stored discord_id or the last role check by email.
   let discordUserId = discordId ? String(discordId).trim() : "";
+  let discordUsername = "";
   let memberRoles: string[] | null = null;
 
-  if (discordUserId) {
+  if (mode === "register" && discordQuery) {
+    const member = await fetchMember(config.discord_bot_token, discordQuery);
+    if (!member) {
+      return json({ error: "Nu am gasit membrul pe server. Verifica ID-ul sau username-ul." }, 404);
+    }
+    discordUserId = member.id;
+    discordUsername = member.user?.username || "";
+    memberRoles = member.roles || [];
+  } else if (discordUserId) {
     const res = await fetch(
       `https://discord.com/api/v10/guilds/${GUILD_ID}/members/${discordUserId}`,
       { headers: { Authorization: `Bot ${config.discord_bot_token}` } },
@@ -227,6 +267,7 @@ async function syncByEmail(
   // Record the role check so the signup trigger accepts this email for an hour
   await supabase.from("discord_verifications").insert({
     discord_user_id: discordUserId,
+    discord_username: discordUsername || null,
     email: cleanEmail,
     code: null,
     kind: "role_check",
@@ -288,7 +329,7 @@ Deno.serve(async (req: Request) => {
       if (!config?.discord_sync_secret || provided !== config.discord_sync_secret) {
         return json({ error: "Secret de sincronizare invalid." }, 401);
       }
-      return await syncByEmail(body.email, body.discord_id || "", action === "check_role" ? "register" : "login");
+      return await syncByEmail(body.email, body.discord_id || "", action === "check_role" ? "register" : "login", body.discord_query);
     }
 
     // ---------- Discord interactions endpoint (the bot itself) ----------

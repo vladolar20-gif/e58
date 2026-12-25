@@ -16,7 +16,7 @@
 
 - **Visual identity**: very dark background with **gold accent**; **Space Grotesk** headings, **Inter** body; blur effects, subtle shadows, hover animations on menu and cards.
 - **Navigation shell**: sidebar with gold logo, active-page vertical bar indicator, round avatar with user initial; mobile drawer menu with hamburger.
-- **Auth screens**: card on blurred background; Roblox/Discord fields in two columns. Registration now codeless: single-step "Verifica gradul pe Discord" by email.
+- **Auth screens**: card on blurred background; registration now single-step "Verifica gradul pe Discord" asking for **Discord ID or username + email** (no codes).
 - **Dashboard**: clock-in card with gold gradient, restyled stats and lists, user grade next to title.
 - Staff grade colors recalibrated for dark/gold theme (purple tones removed).
 - **Jurnal** page for all logged actions; account detail view uses a modal (`selected` state).
@@ -27,8 +27,9 @@
 ## Decisions, constraints & rationale
 
 - **Auth flow**: standard registration is canonical; manual DB insertion causes untraceable auth failures — avoid.
-- **Automated grade verification (current, replaced the 6-digit code flow)**:
-  - Registration: user enters email, clicks "Verifica gradul pe Discord"; bot reads roles from the server and, if a staff grade is held (Trial Helper, Helper, Moderator, Administrator, Fondator, etc.), the account is created directly with that grade — no DM, no codes.
+- **Automated grade verification (current)**:
+  - Registration step 1: user enters **Discord ID or username** (bot searches the server by either) + email; bot reads roles and, if a staff grade is held (Trial Helper, Helper, Moderator, Administrator, Fondator, etc.), grants access to step 2 — no DM, no codes. Clear error if member not found or no staff grade.
+  - Step 2: classic form — password, Roblox data, Discord data (pre-filled from step 1 if desired).
   - At login, portal syncs grade automatically from Discord roles (promotion reflected at next login).
   - **Auto-ban** at login if the user holds no staff role; **auto-unban** if a role is regained.
   - All grade changes/bans/unbans logged in portal activity journal.
@@ -49,6 +50,7 @@
 - Bot not yet live: awaiting the two manual steps above (server invite + Interactions Endpoint URL in Discord Developer Portal).
 - Backend stack and auth mechanism (JWT vs session) not yet confirmed.
 - Whether to restyle remaining secondary pages to the new design — awaiting confirmation.
-- Whether dark/gold identity should extend by default to all future pages/components.
+- Whether the dark/gold identity should extend by default to all future pages/components.
 - Whether the user wants the bot to appear permanently online (would require a keep-alive worker).
 - Whether the old 6-digit code flow should be fully removed from DB/UI or kept dormant.
+- Exact behavior when a Discord username is ambiguous or changed after registration — matching by ID vs username not yet hardened.

@@ -15,17 +15,17 @@ export interface RoleCheckResult {
   rank?: string;
 }
 
-// Called from the register screen: asks the bot whether this email's Discord
-// member holds a staff rank. Creates the DB proof the signup trigger needs.
+// Called from the register screen: asks the bot whether this Discord ID or
+// username holds a staff rank. Creates the DB proof the signup trigger needs.
 export async function checkDiscordRole(
   email: string,
-  discordId: string,
+  discordQuery: string,
 ): Promise<RoleCheckResult> {
   try {
     const response = await fetch(FUNCTION_URL, {
       method: 'POST',
       headers: headers(),
-      body: JSON.stringify({ action: 'check_role', email, discord_id: discordId }),
+      body: JSON.stringify({ action: 'check_role', email, discord_query: discordQuery }),
     });
     const data = await response.json().catch(() => null);
     if (!response.ok) {

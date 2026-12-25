@@ -132,6 +132,7 @@ export function RegisterScreen({ onSwitchToLogin }: { onSwitchToLogin: () => voi
   const [robloxId, setRobloxId] = useState('');
   const [discordName, setDiscordName] = useState('');
   const [discordId, setDiscordId] = useState('');
+  const [discordQuery, setDiscordQuery] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -143,7 +144,7 @@ export function RegisterScreen({ onSwitchToLogin }: { onSwitchToLogin: () => voi
   const handleVerify = async () => {
     setVerifying(true);
     setError('');
-    const result = await checkDiscordRole(email, '');
+    const result = await checkDiscordRole(email, discordQuery);
     if (result.ok) {
       setDiscordVerified(true);
       setVerifyNote(`Grad detectat: ${result.rank}`);
@@ -166,7 +167,7 @@ export function RegisterScreen({ onSwitchToLogin }: { onSwitchToLogin: () => voi
       return;
     }
     if (!robloxName.trim() || !robloxId.trim() || !discordName.trim() || !discordId.trim()) {
-      setError('Toate campurile Roblox si Discord sunt obligatorii.');
+      setError('Toate campurile Roblox si Discord sunt obligatorii. La Discord poti folosi aceleasi date ca la verificare.');
       return;
     }
 
@@ -194,8 +195,8 @@ export function RegisterScreen({ onSwitchToLogin }: { onSwitchToLogin: () => voi
         </div>
         <p className="text-zinc-500 text-sm mb-6">
           Contul se poate crea doar daca ai grad de staff pe serverul de Discord E58 ROMANIA
-          ROLEPLAY. Introdu emailul cu care vrei contul — botul citeste automat gradul tau
-          de pe server si iti da acces la inregistrare.
+          ROLEPLAY. Introdu ID-ul sau username-ul tau de Discord si emailul dorit — botul
+          citeste automat gradul tau de pe server si iti da acces la inregistrare.
         </p>
 
         {error && (
@@ -205,6 +206,16 @@ export function RegisterScreen({ onSwitchToLogin }: { onSwitchToLogin: () => voi
         )}
 
         <div className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-zinc-300 mb-1.5">ID sau username Discord</label>
+            <input
+              type="text"
+              value={discordQuery}
+              onChange={(e) => setDiscordQuery(e.target.value)}
+              className={inputClass}
+              placeholder="ex: 123456789012345678 sau username"
+            />
+          </div>
           <div>
             <label className="block text-sm font-medium text-zinc-300 mb-1.5">Email pentru cont</label>
             <input
@@ -218,7 +229,7 @@ export function RegisterScreen({ onSwitchToLogin }: { onSwitchToLogin: () => voi
           <button
             type="button"
             onClick={handleVerify}
-            disabled={verifying || !email}
+            disabled={verifying || !email || !discordQuery.trim()}
             className="w-full bg-amber-500 hover:bg-amber-400 text-zinc-950 font-semibold py-2.5 rounded-xl transition-colors flex items-center justify-center gap-2 disabled:opacity-50 shadow-lg shadow-amber-500/20"
           >
             {verifying ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Verifica gradul pe Discord'}
