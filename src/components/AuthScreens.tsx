@@ -172,7 +172,15 @@ export function RegisterScreen({ onSwitchToLogin }: { onSwitchToLogin: () => voi
     }
 
     setLoading(true);
-    const { error } = await signUp(email, password, {
+    const latestRoleCheck = await checkDiscordRole(email.trim(), discordQuery.trim());
+    if (!latestRoleCheck.ok) {
+      setError(latestRoleCheck.error || 'Gradul Discord nu a mai putut fi verificat.');
+      setLoading(false);
+      setDiscordVerified(false);
+      return;
+    }
+
+    const { error } = await signUp(email.trim().toLowerCase(), password, {
       roblox_name: robloxName.trim(),
       roblox_id: robloxId.trim(),
       discord_name: discordName.trim(),
