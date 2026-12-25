@@ -10,6 +10,9 @@ const corsHeaders = {
 // E58 ROMANIA ROLEPLAY Discord guild (actual server the bot is invited to)
 const GUILD_ID = "1385597856022265896";
 
+// Base staff role: holding it without a grade role still grants trial_helper
+const BASE_STAFF_ROLE_ID = "1572857223879860309";
+
 interface BotConfig {
   discord_public_key: string;
   discord_bot_token: string;
@@ -109,6 +112,10 @@ async function resolveMemberRank(
       memberRank = m.rank;
     }
   }
+  // Base staff role without a grade role -> entry-level staff
+  if (!memberRank && memberRoles.includes(BASE_STAFF_ROLE_ID)) {
+    memberRank = "trial_helper";
+  }
   return { rank: memberRank };
 }
 
@@ -169,9 +176,11 @@ async function fetchMember(
 ): Promise<{ id: string; user?: { username?: string }; roles?: string[] } | null> {
   const q = discordQuery.trim();
   if (/^\d{15,21}$/.test(q)) {
+    // cache-bust: Discord CDN caches member GETs briefly, so a role gained
+    // moments ago may be missing otherwise. Always re-verify live roles.
     const res = await fetch(
-      `https://discord.com/api/v10/guilds/${GUILD_ID}/members/${q}`,
-      { headers: { Authorization: `Bot ${botToken}` } },
+      `https://discord.com/api/v10/guilds/${GUILD_ID}/members/${q}?cache_bust=${Date.now()}`,
+      { headers: { Authorization: `Bot ${botToken}`, "Cache-Control": "no-cache" } },
     );
     if (res.ok) return await res.json();
     return null;
@@ -223,8 +232,8 @@ async function syncByEmail(
     memberRoles = member.roles || [];
   } else if (discordUserId) {
     const res = await fetch(
-      `https://discord.com/api/v10/guilds/${GUILD_ID}/members/${discordUserId}`,
-      { headers: { Authorization: `Bot ${config.discord_bot_token}` } },
+      `https://discord.com/api/v10/guilds/${GUILD_ID}/members/${discordUserId}?cache_bust=${Date.now()}`,
+      { headers: { Authorization: `Bot ${config.discord_bot_token}`, "Cache-Control": "no-cache" } },
     );
     if (res.ok) {
       const member = await res.json() as { roles?: string[] };
@@ -243,8 +252,8 @@ async function syncByEmail(
       .maybeSingle();
     if (verif?.discord_user_id) {
       const res = await fetch(
-        `https://discord.com/api/v10/guilds/${GUILD_ID}/members/${verif.discord_user_id}`,
-        { headers: { Authorization: `Bot ${config.discord_bot_token}` } },
+        `https://discord.com/api/v10/guilds/${GUILD_ID}/members/${verif.discord_user_id}?cache_bust=${Date.now()}`,
+        { headers: { Authorization: `Bot ${config.discord_bot_token}`, "Cache-Control": "no-cache" } },
       );
       if (res.ok) {
         const member = await res.json() as { roles?: string[] };
