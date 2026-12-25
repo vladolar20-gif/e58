@@ -20,6 +20,7 @@ const STAFF_ROLE_NAMES = [
 interface BotConfig {
   discord_public_key: string;
   discord_bot_token: string;
+  discord_client_id: string;
 }
 
 async function getBotConfig(): Promise<BotConfig | null> {
@@ -33,6 +34,7 @@ async function getBotConfig(): Promise<BotConfig | null> {
   return {
     discord_public_key: map.discord_public_key || "",
     discord_bot_token: map.discord_bot_token || "",
+    discord_client_id: map.discord_client_id || "1585750727354097830",
   };
 }
 
@@ -91,7 +93,7 @@ async function handleVerifyCommand(
   memberRoles: string[],
   emailRaw: string,
   guildId: string,
-): Promise<Response> {
+): Promise<string> {
   const supabase = createClient(
     Deno.env.get("SUPABASE_URL")!,
     Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
@@ -131,14 +133,12 @@ async function handleVerifyCommand(
     }
   }
   if (!memberRank) {
-    return interactionResponse(
-      "❌ Nu ai grad de staff pe serverul E58 ROMANIA ROLEPLAY. Contul nu poate fi creat.",
-    );
+    return "❌ Nu ai grad de staff pe serverul E58 ROMANIA ROLEPLAY. Contul nu poate fi creat.";
   }
 
   const cleanEmail = String(emailRaw).trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-    return interactionResponse("❌ Adresa de email nu este valida. Exemplu: /verify email:nume@exemplu.com");
+    return "❌ Adresa de email nu este valida. Exemplu: /verify email:nume@exemplu.com";
   }
 
   const code = String(Math.floor(100000 + Math.random() * 900000));
@@ -150,14 +150,14 @@ async function handleVerifyCommand(
     assigned_rank: memberRank,
   });
   if (insertError) {
-    return interactionResponse("❌ Nu am putut genera codul. Incearca din nou.");
+    return "❌ Nu am putut genera codul. Incearca din nou.";
   }
 
-  return interactionResponse(
+  return (
     `✅ Verificare reusita, **${user.username}**!\n\n` +
     `Codul tau de inregistrare: \`${code}\`\n` +
     `Email: \`${cleanEmail}\`\n\n` +
-    `Introdu acest cod in portal la inregistrare. Codul expira in 30 de minute.`,
+    `Introdu acest cod in portal la inregistrare. Codul expira in 30 de minute.`
   );
 }
 
@@ -244,16 +244,49 @@ Deno.serve(async (req: Request) => {
 
     if (body.type === 2 && body.data?.name === "verify") {
       const member = body.member;
-      if (!member?.user) return interactionResponse("❌ Nu am putut identifica membrul.");
       const emailOption = (body.data.options || []).find((o: { name: string }) => o.name === "email");
-      if (!emailOption?.value) {
-        return interactionResponse("❌ Te rugam sa introduci emailul: /verify email:adresa@exemplu.com");
+      const interactionToken = body.token as string;
+      const appId = config.discord_client_id;
+
+      // Discord requires a response within 3 seconds. Acknowledge immediately
+      // with a deferred ephemeral reply, then deliver the result via followup.
+      const task = (async () => {
+        let msg: string;
+        if (!member?.user) {
+          msg = "❌ Nu am putut identifica membrul.";
+        } else if (!emailOption?.value) {
+          msg = "❌ Te rugam sa introduci emailul: /verify email:adresa@exemplu.com";
+        } else {
+          msg = await handleVerifyCommand(
+            { id: member.user.id, username: member.user.username },
+            member.roles || [],
+            emailOption.value,
+            body.guild_id || GUILD_ID,
+          );
+        }
+        await fetch(
+          `https://discord.com/api/v10/webhooks/${appId}/${interactionToken}/messages/@original`,
+          {
+            method: "PATCH",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bot ${config.discord_bot_token}`,
+            },
+            body: JSON.stringify({ content: msg, flags: 64 }),
+          },
+        );
+      })();
+
+      const runtime = (globalThis as { EdgeRuntime?: { waitUntil: (p: Promise<unknown>) => void } }).EdgeRuntime;
+      if (runtime?.waitUntil) {
+        runtime.waitUntil(task);
+      } else {
+        task.catch(() => {});
       }
-      return await handleVerifyCommand(
-        { id: member.user.id, username: member.user.username },
-        member.roles || [],
-        emailOption.value,
-        body.guild_id || GUILD_ID,
+
+      return new Response(
+        JSON.stringify({ type: 5, data: { flags: 64 } }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
       );
     }
 
