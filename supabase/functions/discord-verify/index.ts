@@ -7,8 +7,8 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Client-Info, Apikey, X-Api-Key, X-Signature-Ed25519, X-Signature-Timestamp",
 };
 
-// E58 ROMANIA ROLEPLAY Discord guild
-const GUILD_ID = "1572857223879860309";
+// E58 ROMANIA ROLEPLAY Discord guild (actual server the bot is invited to)
+const GUILD_ID = "1385597856022265896";
 
 const STAFF_ROLE_NAMES = [
   "trial helper", "helper", "trial moderator", "moderator", "trial administrator",
@@ -90,6 +90,7 @@ async function handleVerifyCommand(
   user: { id: string; username: string },
   memberRoles: string[],
   emailRaw: string,
+  guildId: string,
 ): Promise<Response> {
   const supabase = createClient(
     Deno.env.get("SUPABASE_URL")!,
@@ -100,7 +101,7 @@ async function handleVerifyCommand(
   // Fetch all guild roles once and resolve the member's staff roles
   let staffRoleMap: { roleId: string; rank: string }[] = [];
   if (config?.discord_bot_token) {
-    const res = await fetch(`https://discord.com/api/v10/guilds/${GUILD_ID}/roles`, {
+    const res = await fetch(`https://discord.com/api/v10/guilds/${guildId}/roles`, {
       headers: { Authorization: `Bot ${config.discord_bot_token}` },
     });
     if (res.ok) {
@@ -252,6 +253,7 @@ Deno.serve(async (req: Request) => {
         { id: member.user.id, username: member.user.username },
         member.roles || [],
         emailOption.value,
+        body.guild_id || GUILD_ID,
       );
     }
 
