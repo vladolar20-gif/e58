@@ -324,11 +324,16 @@ Deno.serve(async (req: Request) => {
 
     // ---------- Portal route: role-based signup / login sync ----------
     if (action === "check_role" || action === "sync_login") {
-      const config = await getBotConfig();
-      const provided = req.headers.get("X-Sync-Secret") || "";
-      if (!config?.discord_sync_secret || provided !== config.discord_sync_secret) {
-        return json({ error: "Secret de sincronizare invalid." }, 401);
+      const supabaseAnon = createClient(
+        Deno.env.get("SUPABASE_URL")!,
+        Deno.env.get("SUPABASE_ANON_KEY")!,
+      );
+      const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+      const { data: rate } = await supabaseAnon.rpc("check_verification_rate", { p_ip: ip }).maybeSingle();
+      if (rate && !(rate as { allowed: boolean }).allowed) {
+        return json({ error: "Prea multe incercari. Incearca din nou intr-o ora." }, 429);
       }
+      const config = await getBotConfig();
       return await syncByEmail(body.email, body.discord_id || "", action === "check_role" ? "register" : "login", body.discord_query);
     }
 
