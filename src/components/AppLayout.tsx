@@ -1,15 +1,30 @@
 import { useState, type ReactNode } from 'react';
 import {
-  LayoutDashboard, Clock, Gavel, TriangleAlert as AlertTriangle, BookOpen, ScrollText, Users,
-  Megaphone, CalendarOff, UserCog, Settings, User, Shield, LogOut, Scale, KeyRound, Menu, X,
+  Activity,
+  Bell,
+  BookOpen,
+  CalendarOff,
+  ChevronDown,
+  Clock,
+  Gavel,
+  KeyRound,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  Megaphone,
+  ScrollText,
+  Search,
+  Settings,
+  Shield,
+  Scale,
+  TriangleAlert as AlertTriangle,
+  User,
+  UserCog,
+  Users,
+  X,
 } from 'lucide-react';
 import { useAuth, hasRank, canViewLogs, canManageAccounts } from '@/lib/auth';
-import {
-  RANK_LABELS,
-  RANK_COLORS,
-  type StaffProfile,
-  type StaffRank,
-} from '@/lib/types';
+import { RANK_LABELS, RANK_COLORS, type StaffProfile, type StaffRank } from '@/lib/types';
 
 type Page =
   | 'dashboard'
@@ -27,54 +42,94 @@ type Page =
   | 'guidelines'
   | 'accounts';
 
+type NavSection = 'operational' | 'management' | 'personal';
+
 interface NavItem {
   key: Page;
   label: string;
   icon: typeof LayoutDashboard;
+  section: NavSection;
   minRank?: StaffRank;
-  managerOnly?: boolean;
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { key: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { key: 'shifts', label: 'Ture', icon: Clock },
-  { key: 'sanctions', label: 'Sanctiuni', icon: Gavel },
-  { key: 'warnings', label: 'Warn-uri', icon: AlertTriangle },
-  { key: 'regulations', label: 'Regulament', icon: BookOpen },
-  { key: 'guidelines', label: 'Ghid Sanctiuni', icon: Scale },
-  { key: 'logs', label: 'Jurnal', icon: ScrollText, minRank: 'supervisor' },
-  { key: 'members', label: 'Membri Staff', icon: Users },
-  { key: 'announcements', label: 'Anunturi', icon: Megaphone },
-  { key: 'invoiri', label: 'Cereri Invoire', icon: CalendarOff },
-  { key: 'staff_sanctions', label: 'Sanctiuni Staff', icon: UserCog, minRank: 'supervisor' },
-  { key: 'settings', label: 'Setari Permisiuni', icon: Settings, minRank: 'manager_staff' },
-  { key: 'accounts', label: 'Gestionare Conturi', icon: KeyRound, minRank: 'admin_commission' },
-  { key: 'account', label: 'Setari Cont', icon: User },
+  { key: 'dashboard', label: 'Panou general', icon: LayoutDashboard, section: 'operational' },
+  { key: 'shifts', label: 'Ture & pontaj', icon: Clock, section: 'operational' },
+  { key: 'sanctions', label: 'Sanctiuni', icon: Gavel, section: 'operational' },
+  { key: 'warnings', label: 'Warn-uri', icon: AlertTriangle, section: 'operational' },
+  { key: 'members', label: 'Membri staff', icon: Users, section: 'management' },
+  { key: 'announcements', label: 'Anunturi', icon: Megaphone, section: 'management' },
+  { key: 'invoiri', label: 'Cereri invoire', icon: CalendarOff, section: 'management' },
+  { key: 'regulations', label: 'Regulament', icon: BookOpen, section: 'management' },
+  { key: 'guidelines', label: 'Ghid sanctiuni', icon: Scale, section: 'management' },
+  { key: 'logs', label: 'Jurnal activitate', icon: ScrollText, section: 'management', minRank: 'supervisor' },
+  { key: 'staff_sanctions', label: 'Sanctiuni staff', icon: UserCog, section: 'management', minRank: 'supervisor' },
+  { key: 'settings', label: 'Permisiuni', icon: Settings, section: 'management', minRank: 'manager_staff' },
+  { key: 'accounts', label: 'Conturi', icon: KeyRound, section: 'management', minRank: 'admin_commission' },
+  { key: 'account', label: 'Setari cont', icon: User, section: 'personal' },
 ];
+
+const SECTION_LABELS: Record<NavSection, string> = {
+  operational: 'Activitate',
+  management: 'Administrare',
+  personal: 'Personal',
+};
+
+const PAGE_META: Record<Page, { eyebrow: string; title: string }> = {
+  dashboard: { eyebrow: 'E58 / Control room', title: 'Panou general' },
+  shifts: { eyebrow: 'Activitate staff', title: 'Ture & pontaj' },
+  sanctions: { eyebrow: 'Moderare comunitate', title: 'Sanctiuni' },
+  warnings: { eyebrow: 'Moderare comunitate', title: 'Warn-uri' },
+  regulations: { eyebrow: 'Resurse interne', title: 'Regulament' },
+  logs: { eyebrow: 'Audit & transparenta', title: 'Jurnal activitate' },
+  members: { eyebrow: 'Administrare staff', title: 'Membri staff' },
+  announcements: { eyebrow: 'Comunicare interna', title: 'Anunturi' },
+  invoiri: { eyebrow: 'Administrare staff', title: 'Cereri invoire' },
+  staff_sanctions: { eyebrow: 'Administrare staff', title: 'Sanctiuni staff' },
+  settings: { eyebrow: 'Configurare portal', title: 'Permisiuni' },
+  account: { eyebrow: 'Profil personal', title: 'Setari cont' },
+  guidelines: { eyebrow: 'Resurse interne', title: 'Ghid sanctiuni' },
+  accounts: { eyebrow: 'Administrare staff', title: 'Gestionare conturi' },
+};
 
 function rankMatches(profile: StaffProfile | null, item: NavItem): boolean {
   if (!profile) return false;
-  if (item.key === 'logs') return canViewLogs(profile);
+  if (item.key === 'logs' || item.key === 'staff_sanctions') return canViewLogs(profile);
   if (item.key === 'accounts') return canManageAccounts(profile);
-  if (item.managerOnly) return hasRank(profile, 'manager_staff');
-  if (item.minRank) {
-    return hasRank(profile, item.minRank);
-  }
-  return true;
+  return item.minRank ? hasRank(profile, item.minRank) : true;
 }
 
 function BrandMark() {
   return (
     <div className="flex items-center gap-3">
-      <div className="w-10 h-10 rounded-xl bg-amber-500 flex items-center justify-center shadow-lg shadow-amber-500/25">
-        <Shield className="w-5 h-5 text-zinc-950" />
+      <div className="relative flex h-11 w-11 items-center justify-center rounded-2xl bg-amber-400 text-zinc-950 shadow-[0_0_28px_rgba(251,191,36,0.2)]">
+        <Shield className="h-5 w-5" strokeWidth={2.5} />
+        <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full border-2 border-zinc-950 bg-emerald-400" />
       </div>
       <div>
-        <h1 className="font-display text-sm font-bold text-white leading-tight tracking-wide">
-          E58 ROMÂNIA
-        </h1>
-        <p className="text-[11px] uppercase tracking-[0.2em] text-amber-500/90">Portal Staff</p>
+        <p className="font-display text-sm font-bold tracking-[0.16em] text-white">E58 / RP</p>
+        <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-[0.24em] text-amber-400/80">Staff command</p>
       </div>
+    </div>
+  );
+}
+
+function ProfileBadge({ profile, compact = false }: { profile: StaffProfile | null; compact?: boolean }) {
+  const initial = (profile?.roblox_name || 'S')[0]?.toUpperCase();
+  return (
+    <div className={`flex items-center gap-3 ${compact ? '' : 'rounded-2xl border border-white/[0.06] bg-white/[0.035] p-3'}`}>
+      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-amber-300 to-orange-500 font-display text-sm font-bold text-zinc-950">
+        {initial}
+      </div>
+      <div className="min-w-0">
+        <p className="truncate text-sm font-semibold text-white">{profile?.roblox_name || 'Fara nume'}</p>
+        {profile?.rank && (
+          <span className={`mt-1 inline-flex max-w-full truncate rounded-full border px-2 py-0.5 text-[10px] font-medium ${RANK_COLORS[profile.rank]}`}>
+            {RANK_LABELS[profile.rank]}
+          </span>
+        )}
+      </div>
+      {!compact && <ChevronDown className="ml-auto h-4 w-4 shrink-0 text-zinc-600" />}
     </div>
   );
 }
@@ -91,6 +146,7 @@ export function AppLayout({
   const { profile, signOut } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
   const visibleItems = NAV_ITEMS.filter((item) => rankMatches(profile, item));
+  const pageMeta = PAGE_META[currentPage];
 
   const navigate = (page: Page) => {
     onNavigate(page);
@@ -98,56 +154,63 @@ export function AppLayout({
   };
 
   const sidebar = (
-    <div className="flex flex-col h-full bg-zinc-950 border-r border-zinc-800/80">
-      <div className="p-5 border-b border-zinc-800/80">
+    <div className="flex h-full flex-col bg-[#0b0b0d]">
+      <div className="border-b border-white/[0.06] p-5 lg:p-6">
         <BrandMark />
       </div>
 
-      <nav className="flex-1 overflow-y-auto p-3 space-y-0.5">
-        {visibleItems.map((item) => {
-          const Icon = item.icon;
-          const active = currentPage === item.key;
+      <nav className="flex-1 overflow-y-auto px-3 py-5 lg:px-4">
+        {(['operational', 'management', 'personal'] as NavSection[]).map((section) => {
+          const items = visibleItems.filter((item) => item.section === section);
+          if (!items.length) return null;
           return (
-            <button
-              key={item.key}
-              onClick={() => navigate(item.key)}
-              className={`group relative w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
-                active
-                  ? 'bg-amber-500/10 text-amber-400'
-                  : 'text-zinc-400 hover:text-zinc-100 hover:bg-zinc-900'
-              }`}
-            >
-              {active && (
-                <span className="absolute left-0 top-1/2 -translate-y-1/2 h-5 w-0.5 rounded-full bg-amber-500" />
-              )}
-              <Icon className={`w-[18px] h-[18px] flex-shrink-0 transition-transform group-hover:scale-110 ${active ? 'text-amber-400' : 'text-zinc-500'}`} />
-              {item.label}
-            </button>
+            <div key={section} className="mb-6 last:mb-0">
+              <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.22em] text-zinc-600">
+                {SECTION_LABELS[section]}
+              </p>
+              <div className="space-y-1">
+                {items.map((item) => {
+                  const Icon = item.icon;
+                  const active = currentPage === item.key;
+                  return (
+                    <button
+                      key={item.key}
+                      onClick={() => navigate(item.key)}
+                      aria-current={active ? 'page' : undefined}
+                      className={`group relative flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition-all duration-200 ${
+                        active
+                          ? 'bg-amber-400 text-zinc-950 shadow-[0_8px_24px_rgba(251,191,36,0.12)]'
+                          : 'text-zinc-500 hover:bg-white/[0.045] hover:text-zinc-100'
+                      }`}
+                    >
+                      <span className={`flex h-7 w-7 items-center justify-center rounded-lg transition-colors ${active ? 'bg-zinc-950/10' : 'bg-white/[0.03] group-hover:bg-amber-400/10'}`}>
+                        <Icon className={`h-4 w-4 ${active ? 'text-zinc-950' : 'text-zinc-600 group-hover:text-amber-400'}`} />
+                      </span>
+                      <span className="truncate">{item.label}</span>
+                      {active && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-zinc-950" />}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           );
         })}
       </nav>
 
-      <div className="p-3 border-t border-zinc-800/80">
-        <div className="flex items-center gap-3 px-2 py-2 mb-1.5">
-          <div className="w-9 h-9 rounded-full bg-gradient-to-br from-amber-400 to-orange-600 flex items-center justify-center text-zinc-950 font-display font-bold text-sm">
-            {(profile?.roblox_name || '?')[0]?.toUpperCase()}
+      <div className="space-y-3 border-t border-white/[0.06] p-4">
+        <div className="rounded-2xl border border-emerald-400/15 bg-emerald-400/[0.05] p-3">
+          <div className="flex items-center gap-2">
+            <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.8)]" />
+            <span className="text-xs font-semibold text-emerald-300">Sistem operational</span>
           </div>
-          <div className="flex-1 min-w-0">
-            <p className="text-sm text-white font-medium truncate">
-              {profile?.roblox_name || 'Fara nume'}
-            </p>
-            {profile?.rank && (
-              <span className={`inline-block mt-0.5 text-[11px] px-2 py-0.5 rounded-full border ${RANK_COLORS[profile.rank]}`}>
-                {RANK_LABELS[profile.rank]}
-              </span>
-            )}
-          </div>
+          <p className="mt-1.5 pl-4 text-[10px] text-zinc-600">Sincronizare Discord activa</p>
         </div>
+        <ProfileBadge profile={profile} />
         <button
           onClick={() => signOut()}
-          className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-zinc-400 hover:text-rose-400 hover:bg-rose-500/10 transition-colors"
+          className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-zinc-600 transition hover:bg-rose-400/[0.08] hover:text-rose-300"
         >
-          <LogOut className="w-[18px] h-[18px]" />
+          <LogOut className="h-4 w-4" />
           Deconectare
         </button>
       </div>
@@ -155,49 +218,75 @@ export function AppLayout({
   );
 
   return (
-    <div className="min-h-screen flex">
-      {/* Desktop sidebar */}
-      <aside className="w-64 hidden lg:flex fixed top-0 bottom-0 left-0 z-40">
+    <div className="min-h-screen bg-[#070708] text-zinc-100">
+      <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
+        <div className="absolute -left-40 -top-40 h-[34rem] w-[34rem] rounded-full bg-amber-400/[0.045] blur-3xl" />
+        <div className="absolute -bottom-48 right-0 h-[32rem] w-[32rem] rounded-full bg-orange-500/[0.03] blur-3xl" />
+      </div>
+
+      <aside className="fixed bottom-0 left-0 top-0 z-40 hidden w-[272px] border-r border-white/[0.06] lg:block">
         {sidebar}
       </aside>
 
-      {/* Mobile drawer */}
       {mobileOpen && (
-        <div className="lg:hidden fixed inset-0 z-50">
-          <div
-            className="absolute inset-0 bg-zinc-950/80 backdrop-blur-sm"
+        <div className="fixed inset-0 z-50 lg:hidden">
+          <button
+            className="absolute inset-0 bg-black/70 backdrop-blur-sm"
             onClick={() => setMobileOpen(false)}
+            aria-label="Inchide meniul"
           />
-          <aside className="absolute left-0 top-0 bottom-0 w-72 shadow-2xl shadow-black/50">
+          <aside className="absolute bottom-0 left-0 top-0 w-[min(86vw,320px)] border-r border-white/[0.08] shadow-2xl shadow-black/70">
             <button
               onClick={() => setMobileOpen(false)}
-              className="absolute -right-11 top-4 p-2 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-400 hover:text-white transition"
+              className="absolute -right-12 top-4 rounded-xl border border-white/[0.08] bg-zinc-900 p-2 text-zinc-400 transition hover:text-white"
               aria-label="Inchide meniul"
             >
-              <X className="w-5 h-5" />
+              <X className="h-5 w-5" />
             </button>
             {sidebar}
           </aside>
         </div>
       )}
 
-      <div className="flex-1 flex flex-col min-w-0 lg:pl-64">
-        {/* Mobile top bar */}
-        <header className="lg:hidden sticky top-0 z-40 bg-zinc-950/95 backdrop-blur border-b border-zinc-800/80 px-4 py-3 flex items-center justify-between">
-          <button
-            onClick={() => setMobileOpen(true)}
-            className="p-2 -ml-2 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-900 transition"
-            aria-label="Deschide meniul"
-          >
-            <Menu className="w-5 h-5" />
-          </button>
-          <span className="font-display text-sm font-bold tracking-wide text-white">E58 ROMÂNIA</span>
-          <div className="w-9 h-9 rounded-full bg-gradient-to-br from-amber-400 to-orange-600 flex items-center justify-center text-zinc-950 font-display font-bold text-sm">
-            {(profile?.roblox_name || '?')[0]?.toUpperCase()}
+      <div className="relative z-10 min-h-screen lg:pl-[272px]">
+        <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-[#070708]/85 backdrop-blur-xl">
+          <div className="flex h-[76px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-10">
+            <div className="flex min-w-0 items-center gap-3">
+              <button
+                onClick={() => setMobileOpen(true)}
+                className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-2.5 text-zinc-400 transition hover:border-amber-400/30 hover:text-amber-300 lg:hidden"
+                aria-label="Deschide meniul"
+              >
+                <Menu className="h-5 w-5" />
+              </button>
+              <div className="hidden h-8 w-px bg-white/[0.08] sm:block" />
+              <div className="min-w-0">
+                <p className="truncate text-[10px] font-bold uppercase tracking-[0.22em] text-amber-400/70">{pageMeta.eyebrow}</p>
+                <h1 className="truncate font-display text-lg font-bold text-white sm:text-xl">{pageMeta.title}</h1>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 sm:gap-3">
+              <button className="hidden rounded-xl border border-white/[0.08] bg-white/[0.025] p-2.5 text-zinc-500 transition hover:border-amber-400/25 hover:text-amber-300 sm:block" aria-label="Cauta">
+                <Search className="h-4 w-4" />
+              </button>
+              <button className="relative rounded-xl border border-white/[0.08] bg-white/[0.025] p-2.5 text-zinc-500 transition hover:border-amber-400/25 hover:text-amber-300" aria-label="Notificari">
+                <Bell className="h-4 w-4" />
+                <span className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-amber-400" />
+              </button>
+              <div className="hidden h-8 w-px bg-white/[0.08] sm:block" />
+              <div className="hidden items-center gap-2.5 md:flex">
+                <ProfileBadge profile={profile} compact />
+              </div>
+              <div className="md:hidden">
+                <ProfileBadge profile={profile} compact />
+              </div>
+            </div>
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 overflow-x-hidden">{children}</main>
+        <main className="min-h-[calc(100vh-76px)] px-4 py-6 sm:px-6 sm:py-8 lg:px-10 lg:py-10">
+          <div className="mx-auto max-w-[1440px]">{children}</div>
+        </main>
       </div>
     </div>
   );
