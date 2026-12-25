@@ -322,6 +322,58 @@ async function syncByEmail(
   });
 }
 
+// Sync every staff member's rank from Discord roles. Called by the pg_cron
+// job every 5 minutes (X-Sync-Id header holds the sync secret).
+async function syncAllMembers(): Promise<Response> {
+  const supabase = createClient(
+    Deno.env.get("SUPABASE_URL")!,
+    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+  );
+  const config = await getBotConfig();
+  if (!config?.discord_bot_token) return json({ error: "Bot necomfigurat." }, 500);
+
+  const { data: profiles } = await supabase
+    .from("staff_profiles")
+    .select("id, discord_id, rank, is_active")
+    .neq("discord_id", "");
+  if (!profiles || profiles.length === 0) return json({ success: true, synced: 0 });
+
+  let synced = 0;
+  for (const p of profiles as { id: string; discord_id: string; rank: string; is_active: boolean }[]) {
+    try {
+      const res = await fetch(
+        `https://discord.com/api/v10/guilds/${GUILD_ID}/members/${p.discord_id}`,
+        { headers: { Authorization: `Bot ${config.discord_bot_token}` } },
+      );
+      if (!res.ok) continue;
+      const member = await res.json() as { roles?: string[] };
+      const { rank: memberRank } = await resolveMemberRank(
+        config.discord_bot_token,
+        GUILD_ID,
+        member.roles || [],
+      );
+
+      const updates: Record<string, unknown> = {};
+      if (memberRank && memberRank !== p.rank) updates.rank = memberRank;
+      if (memberRank && !p.is_active) updates.is_active = true;
+      if (!memberRank && p.is_active) updates.is_active = false;
+
+      if (Object.keys(updates).length > 0) {
+        await supabase.from("staff_profiles").update(updates).eq("id", p.id);
+        await supabase.from("logs").insert({
+          log_type: updates.is_active === true ? "staff_unbanned" : updates.is_active === false ? "staff_removed" : "rank_change",
+          details: `Sync automat Discord: rank=${memberRank || "niciunul"}, ${JSON.stringify(updates)}`,
+        });
+        synced++;
+      }
+    } catch {
+      // Skip members that fail; the next run will retry
+    }
+  }
+
+  return json({ success: true, synced });
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { status: 200, headers: corsHeaders });
@@ -332,7 +384,15 @@ Deno.serve(async (req: Request) => {
     const action = body.action as string | undefined;
 
     // ---------- Portal route: role-based signup / login sync ----------
-    if (action === "check_role" || action === "sync_login") {
+    if (action === "check_role" || action === "sync_login" || action === "sync_all") {
+      if (action === "sync_all") {
+        const cfg = await getBotConfig();
+        const provided = req.headers.get("X-Sync-Id") || "";
+        if (!cfg?.discord_sync_secret || provided !== cfg.discord_sync_secret) {
+          return json({ error: "Secret de sincronizare invalid." }, 401);
+        }
+        return await syncAllMembers();
+      }
       const supabaseAnon = createClient(
         Deno.env.get("SUPABASE_URL")!,
         Deno.env.get("SUPABASE_ANON_KEY")!,
