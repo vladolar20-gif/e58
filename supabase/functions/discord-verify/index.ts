@@ -176,21 +176,21 @@ async function fetchMember(
 ): Promise<{ id: string; user?: { username?: string }; roles?: string[] } | null> {
   const q = discordQuery.trim();
   if (/^\d{15,21}$/.test(q)) {
-    // cache-bust: Discord CDN caches member GETs briefly, so a role gained
-    // moments ago may be missing otherwise. Always re-verify live roles.
+    // Discord returns the member ID inside `user.id`, not at the top level.
     const res = await fetch(
       `https://discord.com/api/v10/guilds/${GUILD_ID}/members/${q}?cache_bust=${Date.now()}`,
       { headers: { Authorization: `Bot ${botToken}`, "Cache-Control": "no-cache" } },
     );
-    if (res.ok) return await res.json();
-    return null;
+    if (!res.ok) return null;
+    const member = await res.json() as { user?: { id?: string; username?: string }; roles?: string[] };
+    return { id: member.user?.id || q, user: member.user, roles: member.roles || [] };
   }
   const res = await fetch(
     `https://discord.com/api/v10/guilds/${GUILD_ID}/members/search?query=${encodeURIComponent(q)}&limit=10`,
     { headers: { Authorization: `Bot ${botToken}` } },
   );
   if (!res.ok) return null;
-  const members = (await res.json()) as { user: { id: string; username: string; global_name?: string | null }; nick?: string | null }[];
+  const members = (await res.json()) as { user: { id: string; username: string; global_name?: string | null }; nick?: string | null; roles?: string[] }[];
   const lower = q.toLowerCase();
   const exact = members.find(
     (m) =>
@@ -198,7 +198,8 @@ async function fetchMember(
       (m.user.global_name || "").toLowerCase() === lower ||
       (m.nick || "").toLowerCase() === lower,
   );
-  return exact || null;
+  if (!exact) return null;
+  return { id: exact.user.id, user: exact.user, roles: exact.roles || [] };
 }
 
 async function syncByEmail(
@@ -273,8 +274,7 @@ async function syncByEmail(
     memberRoles,
   );
 
-  // Record the role check so the signup trigger accepts this email for an hour
-  await supabase.from("discord_verifications").insert({
+  const { error: verificationError } = await supabase.from("discord_verifications").insert({
     discord_user_id: discordUserId,
     discord_username: discordUsername || null,
     email: cleanEmail,
@@ -283,6 +283,14 @@ async function syncByEmail(
     used: true,
     assigned_rank: memberRank,
   });
+
+  if (verificationError) {
+    console.error("discord_verification_insert_failed", {
+      code: verificationError.code,
+      message: verificationError.message,
+    });
+    return json({ error: "Nu am putut salva verificarea Discord. Reincarca pagina si incearca din nou." }, 500);
+  }
 
   if (mode === "register") {
     if (!memberRank) {
