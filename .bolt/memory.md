@@ -16,24 +16,26 @@
 
 - **Visual identity**: very dark background with **gold accent**; **Space Grotesk** headings, **Inter** body; blur effects, subtle shadows, hover animations on menu and cards.
 - **Navigation shell**: sidebar with gold logo, active-page vertical bar indicator, round avatar with user initial; mobile drawer menu with hamburger.
-- **Auth screens**: card on blurred background; Roblox/Discord fields in two columns. Registration includes a Discord verification step (email + 6-digit code).
+- **Auth screens**: card on blurred background; Roblox/Discord fields in two columns. Registration now codeless: single-step "Verifica gradul pe Discord" by email.
 - **Dashboard**: clock-in card with gold gradient, restyled stats and lists, user grade next to title.
 - Staff grade colors recalibrated for dark/gold theme (purple tones removed).
 - **Jurnal** page for all logged actions; account detail view uses a modal (`selected` state).
 - Permission-gated UI: sensitive buttons (e.g., password reset) render only for maximum-permission grade.
-- **Setari Cont** page now includes a "Bot Discord" section at the top showing the Interactions Endpoint URL for easy copying.
+- **Setari Cont** page includes a "Bot Discord" section showing the Interactions Endpoint URL for easy copying.
 - **Pending**: secondary pages (Ture, Sanctiuni, Warn-uri, Membri etc.) still use old card styling — awaiting user confirmation to restyle.
 
 ## Decisions, constraints & rationale
 
 - **Auth flow**: standard registration is canonical; manual DB insertion causes untraceable auth failures — avoid.
-- **Registration gated by Discord staff verification**:
-  - Bot lives inside the portal — no separate hosting. Discord Interactions hit a secured portal endpoint (`discord-verify` server function), cryptographically signed so only Discord can call it.
-  - Flow: staff run `/verify <email>` on Discord → if they hold a staff role (Trial Helper, Helper, Moderator, Administrator, etc.), bot DMs a **6-digit code valid 30 minutes** → user completes registration in portal with email + code.
-  - Enforcement at **database level**: DB rejects account creation without a valid Discord verification for that email.
-  - Rate limiting: max **5 code attempts per hour**.
-  - Config table stores bot keys; token and Public Key are kept in secure storage — never in memory or code. Both are already saved.
-- **Bot status**: portal-side bot setup is complete (token + Public Key saved, `/verify` command registered, codes functional). Bot appears **offline** by design — it's endpoint-based (Interactions), not a persistent gateway connection; slash commands work regardless. Making it appear online would require a keep-alive worker and is more fragile; current approach preferred unless user asks otherwise.
+- **Automated grade verification (current, replaced the 6-digit code flow)**:
+  - Registration: user enters email, clicks "Verifica gradul pe Discord"; bot reads roles from the server and, if a staff grade is held (Trial Helper, Helper, Moderator, Administrator, Fondator, etc.), the account is created directly with that grade — no DM, no codes.
+  - At login, portal syncs grade automatically from Discord roles (promotion reflected at next login).
+  - **Auto-ban** at login if the user holds no staff role; **auto-unban** if a role is regained.
+  - All grade changes/bans/unbans logged in portal activity journal.
+  - `/verify` command on the server remains as an alternative path.
+  - DB rules updated: registration allowed by Discord role only, verification codes optional.
+- **Bot lives inside the portal** — no separate hosting. Discord Interactions hit a secured portal endpoint (`discord-verify` server function), cryptographically signed so only Discord can call it.
+- **Bot status**: portal-side bot setup complete (bot keys stored in secure storage, never in code/memory; `/verify` command registered). Bot appears **offline** by design — it's endpoint-based, not a persistent gateway connection; slash commands work regardless.
 - **Remaining manual steps for bot to go live**: (1) invite bot via OAuth URL with client ID `1585750727354097830`, scope `bot applications.commands`, permissions 0; (2) paste the `discord-verify` endpoint URL into **Interactions Endpoint URL** in Discord Developer Portal.
 - **Sessions table**: `user` column is `text`, not numeric ID — auth functions must convert types when comparing/querying.
 - Successful auth returns an **access token**.
@@ -49,3 +51,4 @@
 - Whether to restyle remaining secondary pages to the new design — awaiting confirmation.
 - Whether dark/gold identity should extend by default to all future pages/components.
 - Whether the user wants the bot to appear permanently online (would require a keep-alive worker).
+- Whether the old 6-digit code flow should be fully removed from DB/UI or kept dormant.

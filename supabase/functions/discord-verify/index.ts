@@ -10,17 +10,11 @@ const corsHeaders = {
 // E58 ROMANIA ROLEPLAY Discord guild (actual server the bot is invited to)
 const GUILD_ID = "1385597856022265896";
 
-const STAFF_ROLE_NAMES = [
-  "trial helper", "helper", "trial moderator", "moderator", "trial administrator",
-  "administrator", "supervisor", "operator", "manager staff", "high staff",
-  "high staff council", "community manager", "co-owner", "co_owner", "owner",
-  "fondator", "founder", "discord developer", "staff",
-];
-
 interface BotConfig {
   discord_public_key: string;
   discord_bot_token: string;
   discord_client_id: string;
+  discord_sync_secret: string;
 }
 
 async function getBotConfig(): Promise<BotConfig | null> {
@@ -35,6 +29,7 @@ async function getBotConfig(): Promise<BotConfig | null> {
     discord_public_key: map.discord_public_key || "",
     discord_bot_token: map.discord_bot_token || "",
     discord_client_id: map.discord_client_id || "1585750727354097830",
+    discord_sync_secret: map.discord_sync_secret || "",
   };
 }
 
@@ -79,13 +74,42 @@ function verifyDiscordSignature(publicKeyHex: string, req: Request, body: string
   }
 }
 
-async function getStaffRoleIds(botToken: string): Promise<Set<string>> {
-  const res = await fetch(`https://discord.com/api/v10/guilds/${GUILD_ID}/roles`, {
+// Resolve the member's highest portal rank from the guild's role map
+async function resolveMemberRank(
+  botToken: string,
+  guildId: string,
+  memberRoles: string[],
+): Promise<{ rank: string | null; error?: string }> {
+  const supabase = createClient(
+    Deno.env.get("SUPABASE_URL")!,
+    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+  );
+
+  const res = await fetch(`https://discord.com/api/v10/guilds/${guildId}/roles`, {
     headers: { Authorization: `Bot ${botToken}` },
   });
-  if (!res.ok) return new Set();
-  const roles = (await res.json()) as { id: string; name: string }[];
-  return new Set(roles.filter((r) => STAFF_ROLE_NAMES.includes(r.name.toLowerCase())).map((r) => r.id));
+  if (!res.ok) {
+    return { rank: null, error: "Nu am putut citi rolurile de pe server. Botul are acces?" };
+  }
+  const roles = (await res.json()) as { id: string }[];
+  const { data: mapRows } = await supabase.from("discord_role_map").select("discord_role_id, rank");
+  if (!mapRows) return { rank: null };
+
+  const known = new Set(roles.map((r) => r.id));
+  const RANK_SENIORITY = [
+    'trial_helper', 'helper', 'trial_moderator', 'moderator', 'administrator',
+    'supervisor', 'operator', 'coordinator', 'assistant_manager', 'manager_staff',
+    'admin_commission', 'community_manager', 'co_owner', 'founder',
+  ];
+
+  let memberRank: string | null = null;
+  for (const m of mapRows) {
+    if (!known.has(m.discord_role_id) || !memberRoles.includes(m.discord_role_id)) continue;
+    if (!memberRank || RANK_SENIORITY.indexOf(m.rank) > RANK_SENIORITY.indexOf(memberRank)) {
+      memberRank = m.rank;
+    }
+  }
+  return { rank: memberRank };
 }
 
 async function handleVerifyCommand(
@@ -99,39 +123,16 @@ async function handleVerifyCommand(
     Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
   );
   const config = await getBotConfig();
-
-  // Fetch all guild roles once and resolve the member's staff roles
-  let staffRoleMap: { roleId: string; rank: string }[] = [];
-  if (config?.discord_bot_token) {
-    const res = await fetch(`https://discord.com/api/v10/guilds/${guildId}/roles`, {
-      headers: { Authorization: `Bot ${config.discord_bot_token}` },
-    });
-    if (res.ok) {
-      const roles = (await res.json()) as { id: string }[];
-      const { data: mapRows } = await supabase.from("discord_role_map").select("discord_role_id, rank");
-      if (mapRows) {
-        const known = new Set(roles.map((r) => r.id));
-        staffRoleMap = mapRows
-          .filter((m) => known.has(m.discord_role_id))
-          .map((m) => ({ roleId: m.discord_role_id, rank: m.rank }));
-      }
-    }
+  if (!config?.discord_bot_token) {
+    return "❌ Bot necomfigurat. Contacteaza un Fondator.";
   }
 
-  // Highest role the member holds, by portal rank level (RANK_LEVELS order reversed:
-  // map rows ordered by seniority so the last matching wins)
-  const RANK_SENIORITY = [
-    'trial_helper', 'helper', 'trial_moderator', 'moderator', 'administrator',
-    'supervisor', 'operator', 'coordinator', 'assistant_manager', 'manager_staff',
-    'admin_commission', 'community_manager', 'co_owner', 'founder',
-  ];
-  let memberRank: string | null = null;
-  for (const { roleId, rank } of staffRoleMap) {
-    if (!memberRoles.includes(roleId)) continue;
-    if (!memberRank || RANK_SENIORITY.indexOf(rank) > RANK_SENIORITY.indexOf(memberRank)) {
-      memberRank = rank;
-    }
-  }
+  const { rank: memberRank, error: rankError } = await resolveMemberRank(
+    config.discord_bot_token,
+    guildId,
+    memberRoles,
+  );
+  if (rankError) return `❌ ${rankError}`;
   if (!memberRank) {
     return "❌ Nu ai grad de staff pe serverul E58 ROMANIA ROLEPLAY. Contul nu poate fi creat.";
   }
@@ -141,24 +142,134 @@ async function handleVerifyCommand(
     return "❌ Adresa de email nu este valida. Exemplu: /verify email:nume@exemplu.com";
   }
 
-  const code = String(Math.floor(100000 + Math.random() * 900000));
   const { error: insertError } = await supabase.from("discord_verifications").insert({
     discord_user_id: user.id,
     discord_username: user.username,
     email: cleanEmail,
-    code,
+    code: null,
+    kind: "role_check",
+    used: true,
     assigned_rank: memberRank,
   });
   if (insertError) {
-    return "❌ Nu am putut genera codul. Incearca din nou.";
+    return "❌ Nu am putut inregistra verificarea. Incearca din nou.";
   }
 
   return (
-    `✅ Verificare reusita, **${user.username}**!\n\n` +
-    `Codul tau de inregistrare: \`${code}\`\n` +
-    `Email: \`${cleanEmail}\`\n\n` +
-    `Introdu acest cod in portal la inregistrare. Codul expira in 30 de minute.`
+    `✅ Verificat, **${user.username}**! Grad detectat: **${memberRank}**.\n\n` +
+    `Poti crea contul in portal cu emailul \`${cleanEmail}\` in urmatorul brand.`
   );
+}
+
+// -------- Portal sync actions (called by the frontend, protected by secret) --------
+
+async function syncByEmail(
+  emailRaw: string,
+  discordId: string,
+  mode: "login" | "register",
+): Promise<Response> {
+  const supabase = createClient(
+    Deno.env.get("SUPABASE_URL")!,
+    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+  );
+  const config = await getBotConfig();
+  if (!config?.discord_bot_token) return json({ error: "Bot necomfigurat." }, 500);
+
+  const cleanEmail = String(emailRaw).trim().toLowerCase();
+
+  // Find the Discord member: prefer the profile's stored discord_id
+  let discordUserId = discordId ? String(discordId).trim() : "";
+  let memberRoles: string[] | null = null;
+
+  if (discordUserId) {
+    const res = await fetch(
+      `https://discord.com/api/v10/guilds/${GUILD_ID}/members/${discordUserId}`,
+      { headers: { Authorization: `Bot ${config.discord_bot_token}` } },
+    );
+    if (res.ok) {
+      const member = await res.json() as { roles?: string[] };
+      memberRoles = member.roles || [];
+    }
+  }
+
+  if (!memberRoles) {
+    // Fallback: search recent role_checks by email to find the discord id
+    const { data: verif } = await supabase
+      .from("discord_verifications")
+      .select("discord_user_id")
+      .ilike("email", cleanEmail)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (verif?.discord_user_id) {
+      const res = await fetch(
+        `https://discord.com/api/v10/guilds/${GUILD_ID}/members/${verif.discord_user_id}`,
+        { headers: { Authorization: `Bot ${config.discord_bot_token}` } },
+      );
+      if (res.ok) {
+        const member = await res.json() as { roles?: string[] };
+        discordUserId = verif.discord_user_id;
+        memberRoles = member.roles || [];
+      }
+    }
+  }
+
+  if (!memberRoles) {
+    return json({ error: "Nu am gasit membrul pe serverul de Discord." }, 404);
+  }
+
+  const { rank: memberRank } = await resolveMemberRank(
+    config.discord_bot_token,
+    GUILD_ID,
+    memberRoles,
+  );
+
+  // Record the role check so the signup trigger accepts this email for an hour
+  await supabase.from("discord_verifications").insert({
+    discord_user_id: discordUserId,
+    email: cleanEmail,
+    code: null,
+    kind: "role_check",
+    used: true,
+    assigned_rank: memberRank,
+  });
+
+  if (mode === "register") {
+    if (!memberRank) {
+      return json({ error: "Nu ai grad de staff pe serverul E58. Contul nu poate fi creat." }, 403);
+    }
+    return json({ success: true, rank: memberRank });
+  }
+
+  // mode === "login": update profile rank + active state
+  const { data: profile } = await supabase
+    .from("staff_profiles")
+    .select("id, rank, is_active")
+    .eq("discord_id", discordId)
+    .maybeSingle();
+
+  if (!profile) return json({ success: true, rank: memberRank, profile_updated: false });
+
+  const updates: Record<string, unknown> = {};
+  if (memberRank && memberRank !== profile.rank) updates.rank = memberRank;
+  if (memberRank && !profile.is_active) updates.is_active = true;
+  if (!memberRank && profile.is_active) updates.is_active = false;
+
+  if (Object.keys(updates).length > 0) {
+    await supabase.from("staff_profiles").update(updates).eq("id", profile.id);
+    await supabase.from("logs").insert({
+      log_type: updates.is_active === true ? "staff_unbanned" : updates.is_active === false ? "staff_removed" : "rank_change",
+      roblox_name: String(discordUserId),
+      details: `Sync Discord: rank=${memberRank || "niciunul"}, ${JSON.stringify(updates)}`,
+    });
+  }
+
+  return json({
+    success: true,
+    rank: memberRank,
+    profile_updated: Object.keys(updates).length > 0,
+    is_active: memberRank ? true : false,
+  });
 }
 
 Deno.serve(async (req: Request) => {
@@ -170,54 +281,14 @@ Deno.serve(async (req: Request) => {
     const body = req.method === "POST" ? await req.json().catch(() => ({})) : {};
     const action = body.action as string | undefined;
 
-    // ---------- Portal route: consume a code at signup ----------
-    if (action === "check_code") {
-      const supabaseAnon = createClient(
-        Deno.env.get("SUPABASE_URL")!,
-        Deno.env.get("SUPABASE_ANON_KEY")!,
-      );
-      const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
-      const { data: rate } = await supabaseAnon.rpc("check_verification_rate", { p_ip: ip }).maybeSingle();
-      if (rate && !(rate as { allowed: boolean }).allowed) {
-        return json({ error: "Prea multe incercari. Incearca din nou intr-o ora." }, 429);
+    // ---------- Portal route: role-based signup / login sync ----------
+    if (action === "check_role" || action === "sync_login") {
+      const config = await getBotConfig();
+      const provided = req.headers.get("X-Sync-Secret") || "";
+      if (!config?.discord_sync_secret || provided !== config.discord_sync_secret) {
+        return json({ error: "Secret de sincronizare invalid." }, 401);
       }
-
-      const { email, code } = body;
-      if (!email || !code) {
-        return json({ error: "Email si cod sunt obligatorii." }, 400);
-      }
-
-      const supabase = createClient(
-        Deno.env.get("SUPABASE_URL")!,
-        Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
-      );
-
-      const { data: verification, error: verifyError } = await supabase
-        .from("discord_verifications")
-        .select("id, discord_username, used, expires_at")
-        .eq("code", String(code).trim())
-        .ilike("email", String(email).trim())
-        .maybeSingle();
-
-      if (verifyError || !verification) {
-        return json({ error: "Cod invalid pentru acest email." }, 400);
-      }
-      if (verification.used) {
-        return json({ error: "Acest cod a fost deja folosit." }, 400);
-      }
-      if (new Date(verification.expires_at).getTime() < Date.now()) {
-        return json({ error: "Codul a expirat. Ruleaza /verify din nou pe Discord." }, 400);
-      }
-
-      const { error: updateError } = await supabase
-        .from("discord_verifications")
-        .update({ used: true })
-        .eq("id", verification.id);
-      if (updateError) {
-        return json({ error: "Nu am putut valida codul. Incearca din nou." }, 500);
-      }
-
-      return json({ success: true, discord_username: verification.discord_username });
+      return await syncByEmail(body.email, body.discord_id || "", action === "check_role" ? "register" : "login");
     }
 
     // ---------- Discord interactions endpoint (the bot itself) ----------
@@ -245,48 +316,15 @@ Deno.serve(async (req: Request) => {
     if (body.type === 2 && body.data?.name === "verify") {
       const member = body.member;
       const emailOption = (body.data.options || []).find((o: { name: string }) => o.name === "email");
-      const interactionToken = body.token as string;
-      const appId = config.discord_client_id;
-
-      // Discord requires a response within 3 seconds. Acknowledge immediately
-      // with a deferred ephemeral reply, then deliver the result via followup.
-      const task = (async () => {
-        let msg: string;
-        if (!member?.user) {
-          msg = "❌ Nu am putut identifica membrul.";
-        } else if (!emailOption?.value) {
-          msg = "❌ Te rugam sa introduci emailul: /verify email:adresa@exemplu.com";
-        } else {
-          msg = await handleVerifyCommand(
-            { id: member.user.id, username: member.user.username },
-            member.roles || [],
-            emailOption.value,
-            body.guild_id || GUILD_ID,
-          );
-        }
-        await fetch(
-          `https://discord.com/api/v10/webhooks/${appId}/${interactionToken}/messages/@original`,
-          {
-            method: "PATCH",
-            headers: {
-              "Content-Type": "application/json",
-              Authorization: `Bot ${config.discord_bot_token}`,
-            },
-            body: JSON.stringify({ content: msg, flags: 64 }),
-          },
-        );
-      })();
-
-      const runtime = (globalThis as { EdgeRuntime?: { waitUntil: (p: Promise<unknown>) => void } }).EdgeRuntime;
-      if (runtime?.waitUntil) {
-        runtime.waitUntil(task);
-      } else {
-        task.catch(() => {});
+      if (!member?.user) return interactionResponse("❌ Nu am putut identifica membrul.");
+      if (!emailOption?.value) {
+        return interactionResponse("❌ Te rugam sa introduci emailul: /verify email:adresa@exemplu.com");
       }
-
-      return new Response(
-        JSON.stringify({ type: 5, data: { flags: 64 } }),
-        { status: 200, headers: { "Content-Type": "application/json" } },
+      return await handleVerifyCommand(
+        { id: member.user.id, username: member.user.username },
+        member.roles || [],
+        emailOption.value,
+        body.guild_id || GUILD_ID,
       );
     }
 

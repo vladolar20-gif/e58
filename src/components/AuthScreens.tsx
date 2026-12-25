@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Shield, Mail, Lock, Eye, EyeOff, Loader as Loader2, Gamepad2, MessageCircle, BadgeCheck } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
-import { verifyDiscordCode } from '@/lib/discordVerify';
+import { checkDiscordRole, syncDiscordRankOnLogin } from '@/lib/discordVerify';
 
 const inputClass =
   'w-full bg-zinc-900/80 border border-zinc-800 rounded-xl px-4 py-2.5 text-white placeholder-zinc-600 focus:outline-none focus:border-amber-500/60 focus:ring-2 focus:ring-amber-500/20 transition';
@@ -40,7 +40,13 @@ export function LoginScreen({ onSwitchToRegister }: { onSwitchToRegister: () => 
     setError('');
     setLoading(true);
     const { error } = await signIn(email, password);
-    if (error) setError(error);
+    if (error) {
+      setError(error);
+    } else {
+      // Sync the member's Discord rank after sign-in: promotions apply
+      // automatically and lost staff roles deactivate the account.
+      await syncDiscordRankOnLogin(email, '');
+    }
     setLoading(false);
   };
 
@@ -131,19 +137,18 @@ export function RegisterScreen({ onSwitchToLogin }: { onSwitchToLogin: () => voi
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
   const [discordVerified, setDiscordVerified] = useState(false);
-  const [verifyCode, setVerifyCode] = useState('');
   const [verifying, setVerifying] = useState(false);
   const [verifyNote, setVerifyNote] = useState('');
 
   const handleVerify = async () => {
     setVerifying(true);
     setError('');
-    const result = await verifyDiscordCode(email, verifyCode);
+    const result = await checkDiscordRole(email, '');
     if (result.ok) {
       setDiscordVerified(true);
-      setVerifyNote(`Confirmat pentru ${result.discordUsername}`);
+      setVerifyNote(`Grad detectat: ${result.rank}`);
     } else {
-      setError(result.error);
+      setError(result.error || 'Verificarea a esuat.');
     }
     setVerifying(false);
   };
@@ -189,8 +194,8 @@ export function RegisterScreen({ onSwitchToLogin }: { onSwitchToLogin: () => voi
         </div>
         <p className="text-zinc-500 text-sm mb-6">
           Contul se poate crea doar daca ai grad de staff pe serverul de Discord E58 ROMANIA
-          ROLEPLAY. Ruleaza comanda <span className="text-amber-400 font-medium">/verify</span>{' '}
-          acolo, cu emailul cu care vrei contul, apoi introdu codul primit aici.
+          ROLEPLAY. Introdu emailul cu care vrei contul — botul citeste automat gradul tau
+          de pe server si iti da acces la inregistrare.
         </p>
 
         {error && (
@@ -210,24 +215,13 @@ export function RegisterScreen({ onSwitchToLogin }: { onSwitchToLogin: () => voi
               placeholder="email@exemplu.com"
             />
           </div>
-          <div>
-            <label className="block text-sm font-medium text-zinc-300 mb-1.5">Cod primit pe Discord</label>
-            <input
-              type="text"
-              value={verifyCode}
-              onChange={(e) => setVerifyCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-              className={`${inputClass} tracking-[0.5em] text-center text-lg font-display`}
-              placeholder="000000"
-              maxLength={6}
-            />
-          </div>
           <button
             type="button"
             onClick={handleVerify}
-            disabled={verifying || !email || verifyCode.length !== 6}
+            disabled={verifying || !email}
             className="w-full bg-amber-500 hover:bg-amber-400 text-zinc-950 font-semibold py-2.5 rounded-xl transition-colors flex items-center justify-center gap-2 disabled:opacity-50 shadow-lg shadow-amber-500/20"
           >
-            {verifying ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Confirma codul'}
+            {verifying ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Verifica gradul pe Discord'}
           </button>
         </div>
 
@@ -255,8 +249,8 @@ export function RegisterScreen({ onSwitchToLogin }: { onSwitchToLogin: () => voi
           </div>
           <h2 className="font-display text-2xl font-bold text-white mb-2">Cont creat!</h2>
           <p className="text-zinc-500 mb-6 text-sm leading-relaxed">
-            Contul a fost creat cu succes cu gradul de Trial Helper. Informatiile tale Roblox si
-            Discord au fost salvate. Poti sa te autentifici acum.
+            Contul a fost creat cu succes cu gradul detectat de pe Discord. Informatiile tale
+            Roblox si Discord au fost salvate. Poti sa te autentifici acum.
           </p>
           <button
             onClick={onSwitchToLogin}
@@ -275,7 +269,7 @@ export function RegisterScreen({ onSwitchToLogin }: { onSwitchToLogin: () => voi
       <p className="text-zinc-500 text-sm mb-2">Creeaza contul tau de staff</p>
       {verifyNote && (
         <p className="text-emerald-400 text-xs mb-4 flex items-center gap-1.5">
-          <BadgeCheck className="w-3.5 h-3.5" /> Verificat Discord: {verifyNote}
+          <BadgeCheck className="w-3.5 h-3.5" /> {verifyNote}
         </p>
       )}
 
