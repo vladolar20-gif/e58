@@ -1,5 +1,5 @@
 const DISCORD_WEBHOOK_URL =
-  'https://discord.com/api/webhooks/1571093564627099738/YvErYZZNSqXIPxoRUIvq3khDoSHZmdsG0HNHIuJZdDUnAhsBnuCJ0nx0bpCMe6SMzswb';
+  'https://discord.com/api/webhooks/1585807323941576714/JgSutukWLr2skzZjTAwENR7lcp0wD2FgC_7cgoSgWcJ9gNrqmuRi01iliy6i59wS5zz3';
 
 interface DiscordEmbedField {
   name: string;
